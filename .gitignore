@@ -6,5 +6,6 @@ recipe.conf
 *.bin
 *.gguf
 *.gguf_file
+*.xdna
 __pycache__/
 *.pyc

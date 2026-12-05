@@ -1,4 +1,4 @@
-# Local configuration for Qwen4-35B-A3B on AMD Ryzen AI 9 HX 370 (XDNA 2 NPU)
+# Local configuration for Qwen4-35B-A3B on AMD Ryzen AI 9 HX 370 (Native .xdna v1)
 # Copy this file to `recipe.conf` and set your local Windows paths.
 # Never commit `recipe.conf`.
 
@@ -7,19 +7,16 @@ ZIG_XDNA_EXE=C:\path\to\zig-xdna\zig-out\bin\zig-xdna.exe
 HRX_DLL=C:\path\to\fastflow-sdk\bin\hrx.dll
 ZIG_XDNA_UNIV_B4_DIR=C:\path\to\build-univ-b4
 ZIG_XDNA_UNIV_B16_DIR=C:\path\to\build-univ-b16
-# Point QWEN4_GGUF to EITHER your native 19.71 GB `Qwen4-35B-A3B-mse.xdna` (recommended: 0.86s/8.98s zero-repack load, no pack cache needed!)
-# OR the original `Qwen4-35B-A3B-UD-Q4_K_M-00001-of-00002.gguf`:
-QWEN4_GGUF=C:\path\to\models\Qwen4-35B-A3B-mse.xdna
-QWEN4_ENGRAM_GGUF=C:\path\to\models\Qwen4-35B-A3B-engram-Q8_0.gguf_file
 
-# Optional (only used when QWEN4_GGUF is a .gguf file; ignored for native .xdna):
-ZIG_XDNA_PACK_CACHE=C:\path\to\cache\qwen4_moe_pack.bin
+# Native 19.71 GB MSE-calibrated `.xdna` v1 checkpoint (built via `xdna-forge quantize`; `.gguf` also supported)
+QWEN4_MODEL=C:\path\to\models\Qwen4-35B-A3B-mse.xdna
+QWEN4_ENGRAM_GGUF=C:\path\to\models\Qwen4-35B-A3B-engram-Q8_0.gguf_file
 
 # --- Server endpoint ---
 ZIG_XDNA_HOST=0.0.0.0
 ZIG_XDNA_PORT=8080
 
-# --- Verified optimal HX 370 XDNA 2 NPU + Zen 5 VNNI recipe knobs (v0.9.1) ---
+# --- Verified optimal HX 370 Tri-Engine + XDNA 2 NPU recipe knobs (v0.10.2) ---
 ZIG_XDNA_THREADS=16
 ZIG_XDNA_MTP_K=1
 ZIG_XDNA_MTP_LM_CHUNKS=8
@@ -28,8 +25,8 @@ ZIG_XDNA_QKV_MODE=2
 ZIG_XDNA_HC_INT4=0
 ZIG_XDNA_PF_NPU_PCT=0
 ZIG_XDNA_PF_OUT_NPU_PCT=0
-# Set ZIG_XDNA_VK_PREFILL=1 for 279 tok/s Tri-Engine prefill (0% GPU during decode)
-# or ZIG_XDNA_VK_PREFILL=0 for strict 0%-GPU mode (164 tok/s prefill, 5.5s warm load)
+# Set ZIG_XDNA_VK_PREFILL=1 for 280.1 tok/s Tri-Engine prefill (8.98s load, 0% GPU during decode)
+# or ZIG_XDNA_VK_PREFILL=0 for strict 0%-GPU mode (0.86s load, 164 tok/s prefill, 0% GPU always)
 ZIG_XDNA_VK_PREFILL=1
 ZIG_XDNA_VK_QKV_PCT=88
 ZIG_XDNA_VK_OUT_PCT=88

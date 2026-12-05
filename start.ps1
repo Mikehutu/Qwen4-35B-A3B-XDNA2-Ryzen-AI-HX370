@@ -31,13 +31,14 @@ Get-Content $ConfFile | ForEach-Object {
 }
 
 $Exe = $env:ZIG_XDNA_EXE
+$ModelFile = if ($env:QWEN4_MODEL) { $env:QWEN4_MODEL } else { $env:QWEN4_GGUF }
 $Engram = if ($env:QWEN4_ENGRAM_GGUF) { $env:QWEN4_ENGRAM_GGUF } else { "none" }
 $Port = if ($env:ZIG_XDNA_PORT) { $env:ZIG_XDNA_PORT } else { "8080" }
 $HostAddr = if ($env:ZIG_XDNA_HOST) { $env:ZIG_XDNA_HOST } else { "0.0.0.0" }
 
-Write-Host "[recipe] Starting Qwen4-35B-A3B XDNA 2 NPU recipe (log: $LogFile)..."
+Write-Host "[recipe] Starting Qwen4-35B-A3B (.xdna / XDNA 2 NPU) recipe (log: $LogFile)..."
 Start-Process -FilePath $Exe `
-    -ArgumentList "serve", "`"$($env:ZIG_XDNA_UNIV_B4_DIR)`"", "`"$($env:QWEN4_GGUF)`"", "`"$Engram`"", $Port, $HostAddr `
+    -ArgumentList "serve", "`"$($env:ZIG_XDNA_UNIV_B4_DIR)`"", "`"$ModelFile`"", "`"$Engram`"", $Port, $HostAddr `
     -WindowStyle Hidden `
     -RedirectStandardOutput $LogFile `
     -RedirectStandardError $ErrFile
