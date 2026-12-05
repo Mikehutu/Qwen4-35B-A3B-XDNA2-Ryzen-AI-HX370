@@ -24,7 +24,8 @@ Measured on Windows 11 (`power_mode: performance`, identical GGUF + Engram files
 
 | Configuration | Warm / Cold Load | Prefill (`pp897`/`pp905`) | Live Decode | GPU Used |
 |---|---:|---:|---:|---:|
-| **This Recipe (`zig-xdna` v0.9.1 XDNA 2 NPU + Zen 5 VNNI)** | **`5.8 s`** / `19.8 s` | **`164.0 tok/s`** | **`34.85 tok/s`** | **0% (890M free!)** |
+| **This Recipe (`zig-xdna` v0.10.0 Tri-Engine `VK_PREFILL=1`, Default)** | **`9.3–12.6 s`** | **`279.0 tok/s`** (`3.17 s` `pp883`) | **`34.85 tok/s`** (`30.9` @ 81% acc) | **890M prefill / `0%` decode** |
+| **This Recipe (`zig-xdna` v0.10.0 Strict `0%`-GPU `VK_PREFILL=0`)** | **`5.5 s`** / `19.8 s` | **`164.0 tok/s`** | **`34.85 tok/s`** | **0% (890M always free!)** |
 | `llama.cpp b12977` Radeon 890M Vulkan + CPU Engram + MTP | `38.1 s` | `276.6 tok/s` | `23.81 tok/s` | 100% 890M |
 | `llama.cpp b12977` Radeon 890M Vulkan + CPU Engram | `32.2 s` | **`329.1 tok/s`** | `17.17 tok/s` | 100% 890M |
 | `llama.cpp b12977` Pure CPU (`-ngl 0`, 12c Zen 5 AVX-512) | `35.8 s` | `182.0 tok/s` | `11.54 tok/s` | 0% |
