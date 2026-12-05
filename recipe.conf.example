@@ -7,10 +7,12 @@ ZIG_XDNA_EXE=C:\path\to\zig-xdna\zig-out\bin\zig-xdna.exe
 HRX_DLL=C:\path\to\fastflow-sdk\bin\hrx.dll
 ZIG_XDNA_UNIV_B4_DIR=C:\path\to\build-univ-b4
 ZIG_XDNA_UNIV_B16_DIR=C:\path\to\build-univ-b16
-QWEN4_GGUF=C:\path\to\models\Qwen4-35B-A3B-UD-Q4_K_M-00001-of-00002.gguf
+# Point QWEN4_GGUF to EITHER your native 19.71 GB `Qwen4-35B-A3B-mse.xdna` (recommended: 0.86s/8.98s zero-repack load, no pack cache needed!)
+# OR the original `Qwen4-35B-A3B-UD-Q4_K_M-00001-of-00002.gguf`:
+QWEN4_GGUF=C:\path\to\models\Qwen4-35B-A3B-mse.xdna
 QWEN4_ENGRAM_GGUF=C:\path\to\models\Qwen4-35B-A3B-engram-Q8_0.gguf_file
 
-# Optional: mmap MoE pack cache (~17.34 GB, cuts warm load from 19.8s -> 5.8s)
+# Optional (only used when QWEN4_GGUF is a .gguf file; ignored for native .xdna):
 ZIG_XDNA_PACK_CACHE=C:\path\to\cache\qwen4_moe_pack.bin
 
 # --- Server endpoint ---
