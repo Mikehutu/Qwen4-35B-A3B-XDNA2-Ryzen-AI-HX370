@@ -4,20 +4,22 @@
 - **System:** Minisforum AI X1 Pro
 - **APU:** AMD Ryzen AI 9 HX 370 (12c/24t Zen 5 + 16-CU Radeon 890M RDNA 3.5 + **32-core `8×4` XDNA 2 AIE2P NPU `0x1022:0x17f0`**)
 - **Memory:** 96 GB DDR5-5600 (128-bit dual-channel, `89.6 GB/s` theoretical bus ceiling)
-- **OS & Power:** Windows 11 x64 (`power_mode: performance`), `zig-xdna v0.9.1` (Zig 0.17.0 ReleaseFast `-Dcpu=native`) vs `llama.cpp b12977`
-- **Model Files (`45.4 GB` total):**
-  - `Qwen4-35B-A3B-UD-Q4_K_M-00001-of-00002.gguf` (`23.66 GB`, 40L, 256 experts/L + built-in `blk.40.nextn` MTP)
-  - `Qwen4-35B-A3B-engram-Q8_0.gguf_file` (`21.76 GB`, 10M-entry per-layer n-gram Engram table)
+- **OS & Power:** Windows 11 x64 (`power_mode: performance`), `zig-xdna v0.10.2` (Zig 0.17.0 ReleaseFast `-Dcpu=native`) vs `llama.cpp b12977`
+- **Model Files:**
+  - **Native `.xdna` v1 (Recommended):** `Qwen4-35B-A3B-mse.xdna` (`19.71 GB`, MSE-calibrated IRON INT4 + Planar `Q8_BF16` HC + embedded BPE, `FNV-1a` verified — replaces `41.0 GB` of GGUF + MoE pack cache!)
+  - **Original GGUF:** `Qwen4-35B-A3B-UD-Q4_K_M-00001-of-00002.gguf` (`23.66 GB`, 40L, 256 experts/L + built-in `blk.40.nextn` MTP)
+  - **Engram Table:** `Qwen4-35B-A3B-engram-Q8_0.gguf_file` (`21.76 GB`, 10M-entry per-layer n-gram Engram table)
 
 ---
 
-## Side-by-Side Comparison (Same Machine, Same GGUF Files)
+## Side-by-Side Comparison (Same Machine, Same Model & Engram)
 
-| Engine / Configuration | Warm / Cold Load | Prefill (`pp897`/`pp905`) | Live Decode | GPU Used | Idle CPU |
+| Engine / Configuration | Load Time | Prefill (`pp859`/`pp897`) | Live Decode | GPU Used | Idle CPU |
 |---|---:|---:|---:|---:|---:|
-| **`zig-xdna` v0.9.1 XDNA 2 NPU + Zen 5 VNNI (Default `T=16`, `B=16` NPU QKV+Out, `MTP K=1`)** | **`5.8 s`** *(mmap cache)* / `19.8 s` | **`164.0 tok/s`** (`5.47 s` `pp897`) | **`34.85 tok/s`** (`34.99` peak) | **0% (890M free)** | **`0.00%`** |
-| **`zig-xdna` v0.9.1 Full 248K Draft Vocab (`MTP_LM_CHUNKS=21`)** | `5.8 s` / `20.0 s` | `164.0 tok/s` | **`32.64 tok/s`** | **0%** | `0.00%` |
-| **`zig-xdna` All-40L NPU+Zen5 QKV (`QKV_MODE=0`)** | `5.8 s` / `20.0 s` | `164.0 tok/s` | **`27.98 tok/s`** (`28.27` peak) | **0%** | `0.00%` |
+| **`zig-xdna` v0.10.2 Native `.xdna` v1 Tri-Engine (`VK_PREFILL=1`, Default)** | **`8.98 s`** | **`280.1 tok/s`** (`268.1` `pp1722`) | **`32.0–34.8 tok/s`** (`91.2%` acc) | **890M prefill / `0%` decode** | **`0.00%`** |
+| **`zig-xdna` v0.10.2 Native `.xdna` v1 Strict `0%`-GPU (`VK_PREFILL=0`)** | **`0.86 s`** (`23×` vs cold GGUF) | **`164.0 tok/s`** | **`28.4–34.8 tok/s`** | **0% (890M always free)** | **`0.00%`** |
+| **`zig-xdna` v0.10.0 GGUF Tri-Engine (`VK_PREFILL=1`)** | `9.3–12.6 s` | **`279.0 tok/s`** (`3.17 s` `pp883`) | **`34.85 tok/s`** (`30.9` @ 81% acc) | **890M prefill / `0%` decode** | **`0.00%`** |
+| **`zig-xdna` v0.10.0 GGUF Strict `0%`-GPU (`VK_PREFILL=0`)** | `5.5 s` *(cache)* / `19.8 s` | **`164.0 tok/s`** (`5.47 s` `pp897`) | **`34.85 tok/s`** (`34.99` peak) | **0% (890M always free)** | **`0.00%`** |
 | `llama.cpp b12977` Radeon 890M Vulkan + CPU Engram + MTP | `38.1 s` | `276.6 tok/s` | `23.81 tok/s` (`26.92` peak) | 100% 890M | — |
 | `llama.cpp b12977` Radeon 890M Vulkan + CPU Engram (no MTP) | `32.2 s` | **`329.1 tok/s`** | `17.17 tok/s` | 100% 890M | — |
 | `llama.cpp b12977` Pure CPU (`-ngl 0`, 12c Zen 5 AVX-512) | `35.8 s` | `182.0 tok/s` | `11.54 tok/s` | 0% | — |
