@@ -1,0 +1,5 @@
+# Verified SHA-256 checksums for Qwen4-35B-A3B GGUF + Q8_0 Engram
+# Source: https://huggingface.co/unsloth/Qwen4-35B-A3B-GGUF (Apache-2.0)
+
+e726deb276e49404c7f4c9f9b095755f658504fc7a2debd81c23f50be45f7d76  Qwen4-35B-A3B-UD-Q4_K_M-00001-of-00002.gguf
+0d6fdae2bf06db3dc0275cc307f147b2b4f74d0c1406f22713a6ee45ce4e31ec  Qwen4-35B-A3B-engram-Q8_0.gguf_file

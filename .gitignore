@@ -1,0 +1,10 @@
+recipe.conf
+*.local.conf
+.serve.log
+.serve.err.log
+.serve.pid
+*.bin
+*.gguf
+*.gguf_file
+__pycache__/
+*.pyc
