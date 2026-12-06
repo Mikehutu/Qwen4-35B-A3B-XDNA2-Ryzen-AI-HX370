@@ -1,63 +1,85 @@
-<h1 align="center">Qwen4-35B-A3B on AMD Ryzen AI 9 HX 370</h1>
+<h1 align="center">Qwen4-35B-A3B on AMD Ryzen AI 9 HX 370 (TriFlow v2)</h1>
 
 <p align="center">
-  <sub>Tri-Engine Prefill (<code>280.1 tok/s</code>) + <code>0%</code>-GPU XDNA 2 NPU Decode (<code>32–35 tok/s</code>) · <code>0.86 s</code> Native <code>.xdna</code> Startup · <code>0.00%</code> Idle CPU</sub>
+  <sub>Full 8-Bit / FP8+ Dense & LM Head (<code>0.0319</code> nats KL = <code>2.61×</code> lower) · <code>RadixArk DFlash2 B=8</code> XDNA 2 NPU Decode (<code>25–40 tok/s</code> solo · <code>36.6 tok/s</code> <code>c=4</code>) · <code>0%</code> GPU Decode</sub>
 </p>
 
-Ready-to-run Windows 11 / WSL2 OpenAI serving recipe for [**Qwen/Qwen4-35B-A3B**](https://huggingface.co/Qwen/Qwen4-35B-A3B) (Apache-2.0) + live `21.76 GB` Engram on an **AMD Ryzen AI 9 HX 370** (`32-core XDNA 2 NPU` + `16-CU Radeon 890M` + `12c Zen 5` + `96 GB DDR5-5600`), powered by [`zig-xdna`](https://github.com/Mikehutu/zig-xdna) and [`xdna-forge`](https://github.com/Mikehutu/xdna-forge).
+Ready-to-run Windows 11 / WSL2 OpenAI serving recipe for [**Qwen/Qwen4-35B-A3B**](https://huggingface.co/Qwen/Qwen4-35B-A3B) (Apache-2.0) + [**RadixArk/Qwen4-35B-A3B-Dflash2**](https://huggingface.co/RadixArk/Qwen4-35B-A3B-Dflash2) (`B=8` block drafter) + live `21.76 GB` Engram on an **AMD Ryzen AI 9 HX 370** (`32-core XDNA 2 NPU` + `16-CU Radeon 890M` + `12c Zen 5` + `96 GB DDR5-5600`), powered by [`zig-xdna`](https://github.com/Mikehutu/zig-xdna) (`v0.13.2`) and [`xdna-forge`](https://github.com/Mikehutu/xdna-forge).
 
 ---
 
-### Why This Recipe Beats Standard Setups
+### Why TriFlow v2 (`.xdna` v2 + `DFlash2 B=8`) Leads in BOTH Quality AND Speed
 
-- **Faster on BOTH Prefill AND Decode:** Uses the Radeon 890M + Zen 5 together to read prompts at **`280.1 tok/s`** (`5×` faster than pure-NPU prefill and ahead of `llama.cpp` Vulkan+MTP's `276.6 tok/s`), then switches to **XDNA 2 NPU + Zen 5 at `0%` GPU** to generate answers at **`32.0–34.85 tok/s`** (up to **2.03× faster** than Radeon 890M Vulkan `17.17 tok/s`).
-- **Half the Disk Space & Sub-Second `0%`-GPU Boot:** Converting once to native **`Qwen4-35B-A3B-mse.xdna` (`19.71 GB`)** replaces `41.0 GB` of GGUF + MoE cache (`-21.3 GB` SSD saved), adds MSE-calibrated INT4 scales (`91.2%` MTP acceptance), and boots in **`0.86 s`** (`0%` GPU mode) or **`8.98 s`** (Tri-Engine mode) vs `32–38 s` in `llama.cpp`.
-- **Production OpenAI Server (`0.00%` Idle CPU + 4-Slot Continuous Batching):** Up to `256K` context (`65536` default), **4-slot continuous iteration-level batching** (`34.5 tok/s` aggregate decode across 4 simultaneous users at `0%` GPU, `2.2 ms` live `/health`), 16-slot zero-copy multi-turn prefix cache, Qwen `<tool_call>` ↔ OpenAI `tool_calls` streaming, and clean `start` / `stop` / `status` scripts.
+- **Full 8-Bit / FP8+ Grade Quality (`2.61×` Lower KL-Divergence):** `.xdna` v2 (`q8_dense_wht128_v2`, `21.05 GB`) keeps **all 40L Dense `QKV` & `Out` in Two-Term Residual 8-Bit IRON (`Hi4 + Lo4`, `cos = 0.999984` > FP8 E4M3)**, **all 40L MoE Routers in exact `F32`**, **all Shared Experts, `HC` Mixers & the full `248,320`-vocab LM Head in lossless `Planar Q8_BF16`** (exact `Q8_BF16 × FP32` Top-64 rescoring), and **all 256 Routed Experts/layer in orthonormal `WHT-128` + Rademacher `±1` signs + Group-32 MSE `IRON INT4`** (`4×` finer group scales than per-128 `I4R128`).
+- **Bit-Exact Lossless `DFlash2 B=8` Speculative Decode at `0%` GPU:** Runs `RadixArk/Qwen4-35B-A3B-Dflash2` (`411 MB` `.xdna`, 5 GQA layers, causal `B=8` block, `hc_mixed` @ `{20,24,28,32,36}`, Dinkelbach adaptive width `1..7`) on the **32-core XDNA 2 NPU (`universal_int4_b16.xclbin`) + Zen 5 VNNI** at **`25–40 tok/s` solo** (up to **`5.71` tokens/verify step**, **`511/511` bit-exact SHA-256 greedy parity** vs pure `B=1` AR) while leaving the Radeon 890M **`100%` free**.
+- **`36.58 tok/s` 4-User Continuous Batching (`4 × K=1` `B=8` MTP):** Multi-slot speculative continuous batching streams 4–8 simultaneous users at **`36.58 tok/s` aggregate decode (`35.75 tok/s` E2E)** at **`0%` GPU** — beating even 4-bit `.xdna` v1 (`34.49 tok/s`) at full 8-bit dense/head fidelity.
 
 ---
 
-## Verified Benchmarks (Same Machine, Same Model + Engram, `temperature=0`)
+## Verified Quality Gates (`temperature=0`, Same Machine & `21.76 GB` Engram)
 
-| Configuration | Startup Time | Prefill (`pp859`/`pp897`) | Live Decode | GPU Used |
+### 1. Exact Teacher-Forced Logit KL-Divergence (`zig-xdna eval-kl`, `524 × 248,320 = 130.12M` Logits)
+
+| Checkpoint & Path | Perplexity (`PPL`) | `ΔPPL` vs GGUF FP32 | Mean `KL(P\|\|Q)` (nats) | Median `KL` (nats) | P95 `KL` | Top-1 Agree | Top-5 Overlap |
+|---|---:|---:|---:|---:|---:|---:|---:|
+| **Untouched `UD-Q4_K_M` GGUF (`FP32` Reference)** | **`3.927152`** | `0.000%` | `0.000000` | `0.000000` | `0.000000` | `100.00%` | `100.00%` |
+| Legacy `.xdna` v1 (`19.71 GB`, 4-bit Dense/MoE/LM) | `3.948574` | `+0.545%` | `0.083256` | `0.014693` | `0.424559` | `89.50%` | `83.24%` |
+| **TriFlow v2 `.xdna` v2 (`21.05 GB`, Decode/Verify `B=4..8`)** | **`3.916272`** | **`-0.277%` (better)** | **`0.033912` (`2.46×` lower)** | **`0.004662` (`3.15×` lower)** | **`0.145151`** | **`92.75%`** (`99.62%` exact shortlist) | **`88.93%` (`+5.69 pp`)** |
+| **TriFlow v2 `.xdna` v2 (`21.05 GB`, Tri-Engine Prefill)** | **`3.898635`** | **`-0.726%` (better)** | **`0.031865` (`2.61×` lower)** | **`0.004413` (`3.33×` lower)** | **`0.164976`** | **`93.51%`** | **`89.08%` (`+5.84 pp`)** |
+
+### 2. Reasoning, Live Python Execution & Speculative Losslessness (`tools/eval_quality.py`)
+- **Multi-Step Math (`6/6 = 100%` PASS):** `warehouse` (`31008`), `mod_pow` (`13`), `trains` (`11:05`), `combinatorics` (`126`), `linear_sys` (`229`), `probability` (`47/66`) at **`28.7–40.0 tok/s`**.
+- **Live-Executed Python (`2/2 = 100%` PASS):** `TTLLRUCache` (`29.8 tok/s`) & `merge_and_subtract` (`38.5 tok/s`).
+- **`4K` Needle (`OBSIDIAN-FALCON-7492`):** **`100%` PASS** · **`C=1` vs `C=4` Batch Determinism:** **`4/4` bit-exact SHA-256** · **`DFlash2 B=8` vs `B=1` AR Greedy Parity:** **`511/511` chars bit-exact (`100%` lossless)**.
+
+---
+
+## Verified Speed & Concurrency Benchmarks (`0%` GPU Decode)
+
+| Configuration | Startup Time | Prefill (`pp859`–`pp1635`) | Solo Decode (`c=1`) | GPU Used |
 |---|---:|---:|---:|---:|
-| **This Recipe — Native `.xdna` (`VK_PREFILL=1`, `19.71 GB`, Default)** | **`8.93 s`** | **`280.1 tok/s`** (`261–268` @ `pp1722`) | **`32.0–34.8 tok/s`** (`91.2%` acc) | **890M prefill / `0%` decode** |
-| **This Recipe — Native `.xdna` (`VK_PREFILL=0`, Strict `0%`-GPU)** | **`0.86 s`** (**23×** vs cold GGUF) | **`164.0 tok/s`** | **`28.4–34.8 tok/s`** | **0% (890M always free)** |
-| **This Recipe — GGUF (`VK_PREFILL=1` / `0`)** | `9.3 s` / `5.5 s` *(cache)* | `279.0` / `164.0 tok/s` | **`34.85 tok/s`** | 890M prefill / `0%` decode |
+| **TriFlow v2 — `.xdna` v2 + `DFlash2 B=8` (`VK_PREFILL=1`, `21.05 + 0.41 GB`)** | **`12.06 s`** | **`224.5 tok/s`** (`2×` 8-bit dense) | **`24.9–40.0 tok/s`** (code/math/tables; `22.1` prose) | **890M prefill / `0%` decode** |
+| **TriFlow v2 — `.xdna` v2 Pure `B=1` AR (`DFLASH=0, MTP_K=0`)** | `1.50 s` / `10.3 s` | `145–224.5 tok/s` | `16.71 tok/s` (8-bit reference) | **0% decode** |
+| Legacy `.xdna` v1 + `blk.40` MTP-1 (`19.71 GB`, 4-bit dense) | **`8.93 s`** (`0.86 s` `VK=0`) | **`280.1 tok/s`** (`164.0` `VK=0`) | `32.0–34.8 tok/s` (`91.2%` acc) | 890M prefill / `0%` decode |
 | `llama.cpp b12977` Radeon 890M Vulkan + CPU Engram + MTP | `38.1 s` | `276.6 tok/s` | `23.81 tok/s` | 100% 890M |
 | `llama.cpp b12977` Radeon 890M Vulkan + CPU Engram | `32.2 s` | `329.1 tok/s` | `17.17 tok/s` | 100% 890M |
 | `llama.cpp b12977` Pure CPU (`-ngl 0`, 12c Zen 5 AVX-512) | `35.8 s` | `182.0 tok/s` | `11.54 tok/s` | 0% |
 
-### Multi-Client Concurrency (`c = 1, 2, 4, 8` Diverse Prompts · `0%` GPU)
+### Multi-Client Concurrency (`c = 1, 2, 4, 8` Diverse Prompts · TriFlow v2 `.xdna` v2 · `0%` GPU)
 
-| Concurrent Clients (`c`) | Aggregate E2E (`tok/s`) | Aggregate Decode (`tok/s`) | Per-User Stream (`tok/s`) | Median / p95 TTFT (`ms`) | Live `/health` Latency |
-|---:|---:|---:|---:|---:|---:|
-| **`1`** *(MTP-1 + Rare-Tail)* | `25.25` | `28.82` | **`28.82`** (`92.6%` acc) | `610 / 610` | `3.3 ms` |
-| **`2`** *(`2 × K=1` `B=4` MTP)* | **`28.00`** | **`30.16–32.48` (`1.84×` vs `K=0`)** | **`16.39`** × 2 (`86.8–93.9%` acc) | `941 / 1,229` | **`2.6 ms`** |
-| **`4`** *(4-slot lockstep)* | **`33.38` (`+32%`)** | **`34.49` (`2.10×` vs `B=1`)** | **`9.07`** × 4 | **`1,207 / 1,908`** | **`2.2 ms`** |
-| **`8`** *(4-slot + async queue)* | **`33.34` (`+32%`)** | **`33.91` (`2.07×` vs `B=1`)** | **`9.07`** × 4 *(auto-refill)* | `8,812 / 17,138` | **`3.3 ms`** |
+| Concurrent Clients (`c`) | Scheduler Mode | Aggregate E2E (`tok/s`) | Aggregate Decode (`tok/s`) | Per-User Stream (`tok/s`) | Median TTFT (`ms`) | Live `/health` |
+|---:|---|---:|---:|---:|---:|---:|
+| **`1`** | `DFlash2 B=8` (`0%` GPU) | `25.87` | **`30.64`** (`38–40` peak) | **`30.64`** (`71–83%` block acc) | `771` | `4.3 ms` |
+| **`2`** | `2 × K=1` `B=4` MTP | `23.47` | `24.81` | `13.15` × 2 | `877` | `3.1 ms` |
+| **`4`** | **`4 × K=1` `B=8` MTP** | **`35.16` (`1.36×` vs `c=1`)** | **`36.58` (`2.19×` vs `B=1`)** | **`9.88` × 4** (`74–85.5%` acc) | `1,425` | **`3.3 ms`** |
+| **`8`** | **`4 × K=1` `B=8` + Async FIFO** | **`35.75` (`1.38×` vs `c=1`)** | **`36.56` (`2.19×` vs `B=1`)** | **`9.88` × 4** *(auto-refill)* | `10,120` | **`3.4 ms`** |
 
-Full hardware test bench and per-stage latency breakdowns: **[`docs/measurements.md`](docs/measurements.md)**.
+Full hardware test bench, quality KL tables, and per-stage latency breakdowns: **[`docs/measurements.md`](docs/measurements.md)**.
 
 ---
 
 ## Quick Start
 
-1. Build [`zig-xdna`](https://github.com/Mikehutu/zig-xdna) (`v0.11.0+`) and (recommended) convert the GGUF once to `Qwen4-35B-A3B-mse.xdna` (`19.71 GB`) with [`xdna-forge quantize`](https://github.com/Mikehutu/xdna-forge) (checksums for source weights in [`model/SHA256SUMS.txt`](model/SHA256SUMS.txt)).
+1. Build [`zig-xdna`](https://github.com/Mikehutu/zig-xdna) (`v0.13.2+`) and [`xdna-forge`](https://github.com/Mikehutu/xdna-forge), then convert the base GGUF and `RadixArk/Qwen4-35B-A3B-Dflash2` drafter once:
+   ```powershell
+   xdna-forge.exe quantize Qwen4-35B-A3B-UD-Q4_K_M-00001-of-00002.gguf Qwen4-35B-A3B-v2.xdna
+   xdna-forge.exe quantize-dflash C:\path\to\Qwen4-35B-A3B-Dflash2 Qwen4-DFlash2.xdna
+   ```
 2. Copy [`recipe.conf.example`](recipe.conf.example) to `recipe.conf` and set your local paths.
-3. Launch or stop anytime (WSL2 or PowerShell):
+3. Launch, verify quality, or benchmark anytime (WSL2 or PowerShell):
 
 ```bash
 ./start.sh       # Background start + waits for /health (or .\start.ps1 on PowerShell)
 ./status.sh      # Health + recent logs
 ./stop.sh        # Clean stop — releases 100% of RAM & CPU (or .\stop.ps1)
 
-# Optional 3-rep OpenAI SSE prefill + decode benchmark:
-python3 tools/bench.py --reps 3 --tokens 128
+# Objective quality, live Python execution, 4K needle & C4 determinism gate:
+python3 tools/eval_quality.py --url http://127.0.0.1:8080
 
-# Optional multi-client concurrency benchmark (c = 1, 2, 4, 8 + live /health probe):
+# Multi-client concurrency benchmark (c = 1, 2, 4, 8 + live /health probe):
 python3 tools/bench.py --concurrency 1,2,4,8 --tokens 128 --reps 2
 ```
 
 ## License & Credits
 
-Recipe scripts and docs are MIT — see [LICENSE](LICENSE). Base model weights are Apache-2.0 ([Qwen/Qwen4-35B-A3B](https://huggingface.co/Qwen/Qwen4-35B-A3B)).
+Recipe scripts and docs are MIT — see [LICENSE](LICENSE). Base model weights (`Qwen/Qwen4-35B-A3B`) and drafter weights (`RadixArk/Qwen4-35B-A3B-Dflash2`) are Apache-2.0.

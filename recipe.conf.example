@@ -1,4 +1,4 @@
-# Local configuration for Qwen4-35B-A3B on AMD Ryzen AI 9 HX 370 (Native .xdna v1)
+# Local configuration for Qwen4-35B-A3B on AMD Ryzen AI 9 HX 370 (TriFlow v2: .xdna v2 FP8+ Grade + DFlash2 B=8)
 # Copy this file to `recipe.conf` and set your local Windows paths.
 # Never commit `recipe.conf`.
 
@@ -8,16 +8,21 @@ HRX_DLL=C:\path\to\fastflow-sdk\bin\hrx.dll
 ZIG_XDNA_UNIV_B4_DIR=C:\path\to\build-univ-b4
 ZIG_XDNA_UNIV_B16_DIR=C:\path\to\build-univ-b16
 
-# Native 19.71 GB MSE-calibrated `.xdna` v1 checkpoint (built via `xdna-forge quantize`; `.gguf` also supported)
-QWEN4_MODEL=C:\path\to\models\Qwen4-35B-A3B-mse.xdna
+# Native 21.05 GB `.xdna` v2 checkpoint (`xdna-forge quantize`: 8-bit Hi4+Lo4 dense + F32 router + Planar Q8 shared/LM + WHT-128 Group-32 MoE)
+QWEN4_MODEL=C:\path\to\models\Qwen4-35B-A3B-v2.xdna
+# Optional (auto-detected if placed next to QWEN4_MODEL): 411 MB RadixArk/Qwen4-35B-A3B-Dflash2 B=8 NPU drafter (`xdna-forge quantize-dflash`)
+ZIG_XDNA_DFLASH=C:\path\to\models\Qwen4-DFlash2.xdna
 QWEN4_ENGRAM_GGUF=C:\path\to\models\Qwen4-35B-A3B-engram-Q8_0.gguf_file
 
 # --- Server endpoint ---
 ZIG_XDNA_HOST=0.0.0.0
 ZIG_XDNA_PORT=8080
 
-# --- Verified optimal HX 370 Tri-Engine + XDNA 2 NPU recipe knobs (v0.10.2) ---
+# --- Verified optimal HX 370 TriFlow v2 + XDNA 2 NPU recipe knobs (v0.13.2) ---
 ZIG_XDNA_THREADS=16
+ZIG_XDNA_DENSE_Q8=1
+ZIG_XDNA_PIN_MOE=1
+ZIG_XDNA_DFLASH_LM_CHUNKS=4
 ZIG_XDNA_MTP_K=1
 ZIG_XDNA_MTP_LM_CHUNKS=8
 ZIG_XDNA_LM_NPU_CHUNKS=10
@@ -25,8 +30,8 @@ ZIG_XDNA_QKV_MODE=2
 ZIG_XDNA_HC_INT4=0
 ZIG_XDNA_PF_NPU_PCT=0
 ZIG_XDNA_PF_OUT_NPU_PCT=0
-# Set ZIG_XDNA_VK_PREFILL=1 for 280.1 tok/s Tri-Engine prefill (8.98s load, 0% GPU during decode)
-# or ZIG_XDNA_VK_PREFILL=0 for strict 0%-GPU mode (0.86s load, 164 tok/s prefill, 0% GPU always)
+# Set ZIG_XDNA_VK_PREFILL=1 for 224.5 tok/s FP8-grade Tri-Engine prefill (12.0s load, 0% GPU during decode)
+# or ZIG_XDNA_VK_PREFILL=0 for strict 0%-GPU mode (1.5s mmap / 10.3s PIN_MOE=1 load, 0% GPU always)
 ZIG_XDNA_VK_PREFILL=1
 ZIG_XDNA_VK_QKV_PCT=88
 ZIG_XDNA_VK_OUT_PCT=88
