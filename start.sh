@@ -1,6 +1,8 @@
 #!/usr/bin/env bash
-# Start the Qwen4-35B-A3B XDNA 2 NPU serving recipe in the background (WSL2 -> Windows zig-xdna.exe).
-# Stop cleanly anytime with ./stop.sh
+# Start the Qwen4-35B-A3B XDNA 2 NPU OpenAI server (TriHelix v2.2 / zig-xdna v0.13.4).
+# Zero-config: env vars override optional recipe.conf; auto-discovers ./bin & ./kernels,
+# and auto-downloads missing .xdna weights from Hugging Face (or auto-forges from QWEN4_GGUF).
+# Usage: ./start.sh [--fg] | PORT=8080 THINK=0 ./start.sh
 set -euo pipefail
 
 REPO_ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
@@ -8,27 +10,90 @@ CONF_FILE="${REPO_ROOT}/recipe.conf"
 LOG_FILE="${REPO_ROOT}/.serve.log"
 PID_FILE="${REPO_ROOT}/.serve.pid"
 
-if [[ ! -f "$CONF_FILE" ]]; then
-    echo "Missing ${CONF_FILE} — copy recipe.conf.example to recipe.conf and set your local paths." >&2
-    exit 1
+FG_MODE=0
+[[ "${1:-}" == "--fg" ]] && FG_MODE=1
+
+# 1. Preserve caller env vars before sourcing optional recipe.conf
+_ENV_HOST="${HOST:-${ZIG_XDNA_HOST:-}}"
+_ENV_PORT="${PORT:-${ZIG_XDNA_PORT:-}}"
+_ENV_MODEL_DIR="${MODEL_DIR:-}"
+_ENV_HF_REPO="${HF_REPO:-}"
+_ENV_AUTO_DL="${AUTO_DOWNLOAD:-}"
+_ENV_ENGRAM="${ENGRAM:-}"
+_ENV_DFLASH="${DFLASH:-}"
+_ENV_VK_PREFILL="${VK_PREFILL:-${ZIG_XDNA_VK_PREFILL:-}}"
+_ENV_GATHER_EARLY="${GATHER_EARLY:-${ZIG_XDNA_GATHER_EARLY:-}}"
+_ENV_THINK="${THINK:-${ZIG_XDNA_THINK:-}}"
+_ENV_CTX="${CTX:-${ZIG_XDNA_CTX:-}}"
+_ENV_THREADS="${THREADS:-${ZIG_XDNA_THREADS:-}}"
+_ENV_EXE="${ZIG_XDNA_EXE:-${TRIHELIX_BIN:-}}"
+_ENV_MODEL="${QWEN4_MODEL:-${QWEN4_GGUF:-}}"
+_ENV_ENGRAM_FILE="${QWEN4_ENGRAM_GGUF:-}"
+_ENV_DFLASH_FILE="${ZIG_XDNA_DFLASH:-}"
+
+if [[ -f "$CONF_FILE" ]]; then
+    while IFS= read -r line || [[ -n "$line" ]]; do
+        line="${line%$'\r'}"
+        [[ -z "$line" || "$line" =~ ^[[:space:]]*# ]] && continue
+        key="${line%%=*}"
+        val="${line#*=}"
+        key="$(echo "$key" | xargs)"
+        val="${val#\"}" ; val="${val%\"}"
+        val="${val#\'}" ; val="${val%\'}"
+        [[ -n "$key" ]] && export "${key}=${val}"
+    done < "$CONF_FILE"
 fi
 
-while IFS= read -r line || [[ -n "$line" ]]; do
-    line="${line%$'\r'}"
-    [[ -z "$line" || "$line" =~ ^[[:space:]]*# ]] && continue
-    key="${line%%=*}"
-    val="${line#*=}"
-    key="$(echo "$key" | xargs)"
-    val="${val#\"}" ; val="${val%\"}"
-    val="${val#\'}" ; val="${val%\'}"
-    [[ -n "$key" ]] && export "${key}=${val}"
-done < "$CONF_FILE"
+# Re-apply caller overrides (env vars always win over recipe.conf)
+[[ -n "$_ENV_HOST" ]] && HOST="$_ENV_HOST"
+[[ -n "$_ENV_PORT" ]] && PORT="$_ENV_PORT"
+[[ -n "$_ENV_MODEL_DIR" ]] && MODEL_DIR="$_ENV_MODEL_DIR"
+[[ -n "$_ENV_HF_REPO" ]] && HF_REPO="$_ENV_HF_REPO"
+[[ -n "$_ENV_AUTO_DL" ]] && AUTO_DOWNLOAD="$_ENV_AUTO_DL"
+[[ -n "$_ENV_ENGRAM" ]] && ENGRAM="$_ENV_ENGRAM"
+[[ -n "$_ENV_DFLASH" ]] && DFLASH="$_ENV_DFLASH"
+[[ -n "$_ENV_VK_PREFILL" ]] && ZIG_XDNA_VK_PREFILL="$_ENV_VK_PREFILL"
+[[ -n "$_ENV_GATHER_EARLY" ]] && ZIG_XDNA_GATHER_EARLY="$_ENV_GATHER_EARLY"
+[[ -n "$_ENV_THINK" ]] && ZIG_XDNA_THINK="$_ENV_THINK"
+[[ -n "$_ENV_CTX" ]] && ZIG_XDNA_CTX="$_ENV_CTX"
+[[ -n "$_ENV_THREADS" ]] && ZIG_XDNA_THREADS="$_ENV_THREADS"
+[[ -n "$_ENV_EXE" ]] && ZIG_XDNA_EXE="$_ENV_EXE"
+[[ -n "$_ENV_MODEL" ]] && QWEN4_MODEL="$_ENV_MODEL"
+[[ -n "$_ENV_ENGRAM_FILE" ]] && QWEN4_ENGRAM_GGUF="$_ENV_ENGRAM_FILE"
+[[ -n "$_ENV_DFLASH_FILE" ]] && ZIG_XDNA_DFLASH="$_ENV_DFLASH_FILE"
 
-PORT="${ZIG_XDNA_PORT:-8080}"
-HOST="${ZIG_XDNA_HOST:-0.0.0.0}"
-MODEL_FILE="${QWEN4_MODEL:-${QWEN4_GGUF:-}}"
-ENGRAM="${QWEN4_ENGRAM_GGUF:-none}"
+HOST="${HOST:-${ZIG_XDNA_HOST:-0.0.0.0}}"
+PORT="${PORT:-${ZIG_XDNA_PORT:-8080}}"
+MODEL_DIR="${MODEL_DIR:-${REPO_ROOT}/models/qwen4-35b-a3b}"
+HF_REPO="${HF_REPO:-hutubros-lab/Qwen4-35B-A3B-XDNA2}"
+AUTO_DOWNLOAD="${AUTO_DOWNLOAD:-1}"
+ENGRAM="${ENGRAM:-1}"
+DFLASH="${DFLASH:-1}"
 
+export ZIG_XDNA_HOST="$HOST"
+export ZIG_XDNA_PORT="$PORT"
+export ZIG_XDNA_THREADS="${ZIG_XDNA_THREADS:-16}"
+export ZIG_XDNA_DENSE_Q8="${ZIG_XDNA_DENSE_Q8:-1}"
+export ZIG_XDNA_PIN_MOE="${ZIG_XDNA_PIN_MOE:-1}"
+export ZIG_XDNA_DFLASH_LM_CHUNKS="${ZIG_XDNA_DFLASH_LM_CHUNKS:-4}"
+export ZIG_XDNA_MTP_K="${ZIG_XDNA_MTP_K:-1}"
+export ZIG_XDNA_MTP_LM_CHUNKS="${ZIG_XDNA_MTP_LM_CHUNKS:-8}"
+export ZIG_XDNA_LM_NPU_CHUNKS="${ZIG_XDNA_LM_NPU_CHUNKS:-10}"
+export ZIG_XDNA_QKV_MODE="${ZIG_XDNA_QKV_MODE:-2}"
+export ZIG_XDNA_HC_INT4="${ZIG_XDNA_HC_INT4:-0}"
+export ZIG_XDNA_VK_PREFILL="${ZIG_XDNA_VK_PREFILL:-1}"
+export ZIG_XDNA_VK_QKV_PCT="${ZIG_XDNA_VK_QKV_PCT:-88}"
+export ZIG_XDNA_VK_OUT_PCT="${ZIG_XDNA_VK_OUT_PCT:-88}"
+export ZIG_XDNA_VK_MOE_PCT="${ZIG_XDNA_VK_MOE_PCT:-72}"
+export ZIG_XDNA_GATHER_EARLY="${ZIG_XDNA_GATHER_EARLY:-1}"
+export ZIG_XDNA_CTX="${ZIG_XDNA_CTX:-65536}"
+export ZIG_XDNA_MAX_TOKENS="${ZIG_XDNA_MAX_TOKENS:-16384}"
+export ZIG_XDNA_THINK="${ZIG_XDNA_THINK:-0}"
+export ZIG_XDNA_THINK_AS_CONTENT="${ZIG_XDNA_THINK_AS_CONTENT:-1}"
+export ZIG_XDNA_LIVE_LOG="${ZIG_XDNA_LIVE_LOG:-1}"
+export ZIG_XDNA_SUFFIX_DRAFT="${ZIG_XDNA_SUFFIX_DRAFT:-1}"
+
+# 2. Check if already running on this specific PORT
 WIN_HOST="$(ip route show default | awk '{print $3; exit}')"
 for candidate in "127.0.0.1" "$WIN_HOST"; do
     [[ -z "$candidate" ]] && continue
@@ -39,16 +104,130 @@ for candidate in "127.0.0.1" "$WIN_HOST"; do
     fi
 done
 
-if [[ "$ZIG_XDNA_EXE" =~ ^[A-Za-z]:\\ ]]; then
-    EXE_LINUX="$(wslpath -u "$ZIG_XDNA_EXE")"
-else
-    EXE_LINUX="$ZIG_XDNA_EXE"
+to_win() {
+    local p="$1"
+    if [[ "$p" =~ ^[A-Za-z]:\\ || "$p" == "none" ]]; then
+        echo "$p"
+    else
+        wslpath -w "$p"
+    fi
+}
+
+to_unix() {
+    local p="$1"
+    if [[ "$p" =~ ^[A-Za-z]:\\ ]]; then
+        wslpath -u "$p"
+    else
+        echo "$p"
+    fi
+}
+
+# 3. Auto-discover engine binary, hrx.dll, and XDNA 2 kernels
+if [[ -z "${ZIG_XDNA_EXE:-}" ]]; then
+    for cand in "${REPO_ROOT}/bin/trihelix.exe" "${REPO_ROOT}/bin/zig-xdna.exe" "${TRIHELIX_HOME:-}/bin/trihelix.exe" "${TRIHELIX_HOME:-}/bin/zig-xdna.exe"; do
+        [[ -n "$cand" && -f "$cand" ]] && { ZIG_XDNA_EXE="$cand"; break; }
+    done
+fi
+if [[ -z "${ZIG_XDNA_EXE:-}" && -n "${TRIHELIX_RELEASE_URL:-}" && "$AUTO_DOWNLOAD" == "1" ]]; then
+    echo "[recipe] Downloading TriHelix engine bundle from ${TRIHELIX_RELEASE_URL}..."
+    mkdir -p "${REPO_ROOT}/bin" "${REPO_ROOT}/kernels"
+    curl -fsSL "$TRIHELIX_RELEASE_URL" -o /tmp/trihelix-bundle.zip
+    unzip -qo /tmp/trihelix-bundle.zip -d "${REPO_ROOT}"
+    rm -f /tmp/trihelix-bundle.zip
+    for cand in "${REPO_ROOT}/bin/trihelix.exe" "${REPO_ROOT}/bin/zig-xdna.exe"; do
+        [[ -f "$cand" ]] && { ZIG_XDNA_EXE="$cand"; break; }
+    done
+fi
+if [[ -z "${ZIG_XDNA_EXE:-}" ]]; then
+    echo "ERROR: Engine binary not found. Set ZIG_XDNA_EXE / TRIHELIX_BIN, place zig-xdna.exe in ./bin/, or set TRIHELIX_RELEASE_URL." >&2
+    exit 1
+fi
+EXE_LINUX="$(to_unix "$ZIG_XDNA_EXE")"
+
+if [[ -z "${HRX_DLL:-}" && -f "${REPO_ROOT}/bin/hrx.dll" ]]; then
+    export HRX_DLL="$(to_win "${REPO_ROOT}/bin/hrx.dll")"
+fi
+if [[ -z "${ZIG_XDNA_UNIV_B4_DIR:-}" && -d "${REPO_ROOT}/kernels/build-univ-b4" ]]; then
+    export ZIG_XDNA_UNIV_B4_DIR="$(to_win "${REPO_ROOT}/kernels/build-univ-b4")"
+fi
+if [[ -z "${ZIG_XDNA_UNIV_B16_DIR:-}" && -d "${REPO_ROOT}/kernels/build-univ-b16" ]]; then
+    export ZIG_XDNA_UNIV_B16_DIR="$(to_win "${REPO_ROOT}/kernels/build-univ-b16")"
 fi
 
-export WSLENV="HRX_DLL:ZIG_XDNA_THREADS:ZIG_XDNA_DFLASH:ZIG_XDNA_DENSE_Q8:ZIG_XDNA_PIN_MOE:ZIG_XDNA_DFLASH_LM_CHUNKS:ZIG_XDNA_MTP_K:ZIG_XDNA_MTP_LM_CHUNKS:ZIG_XDNA_LM_NPU_CHUNKS:ZIG_XDNA_QKV_MODE:ZIG_XDNA_HC_INT4:ZIG_XDNA_MTP_MOE_NPU:ZIG_XDNA_CTX:ZIG_XDNA_MAX_TOKENS:ZIG_XDNA_THINK:ZIG_XDNA_THINK_AS_CONTENT:ZIG_XDNA_LIVE_LOG:ZIG_XDNA_TEMP:ZIG_XDNA_TOP_P:ZIG_XDNA_MIN_P:ZIG_XDNA_REPEAT_PENALTY:ZIG_XDNA_SUFFIX_DRAFT:ZIG_XDNA_DRAFT_TAIL:ZIG_XDNA_CONC_MTP:ZIG_XDNA_PACK_CACHE:ZIG_XDNA_UNIV_B16_DIR:ZIG_XDNA_PF_NPU_PCT:ZIG_XDNA_PF_OUT_NPU_PCT:ZIG_XDNA_VK_PREFILL:ZIG_XDNA_VK_QKV_PCT:ZIG_XDNA_VK_OUT_PCT:ZIG_XDNA_VK_MOE_PCT:ZIG_XDNA_BATCH_WAIT_MS:ZIG_XDNA_MTP_OVERLAY:ZIG_XDNA_MTP_DENSE_ONLY:ZIG_XDNA_MTP_GATE:ZIG_XDNA_SPEC_ADAPT:ZIG_XDNA_SNAP3:ZIG_XDNA_CACHE_EVICT:ZIG_XDNA_EOS_GUARD:ZIG_XDNA_THINK_ROOM:ZIG_XDNA_VK_DECODE:ZIG_XDNA_GATHER_EARLY"
+# 4. Auto-discover, auto-forge, or auto-download models
+MODEL_FILE="${QWEN4_MODEL:-${MODEL_DIR}/Qwen4-35B-A3B-v2.xdna}"
+MODEL_UNIX="$(to_unix "$MODEL_FILE")"
 
-echo "[recipe] Starting Qwen4-35B-A3B (.xdna / XDNA 2 NPU) recipe (log: ${LOG_FILE})..."
-nohup "$EXE_LINUX" serve "$ZIG_XDNA_UNIV_B4_DIR" "$MODEL_FILE" "$ENGRAM" "$PORT" "$HOST" > "${LOG_FILE}" 2>&1 < /dev/null &
+if [[ ! -f "$MODEL_UNIX" && -n "${QWEN4_GGUF:-}" ]]; then
+    GGUF_UNIX="$(to_unix "$QWEN4_GGUF")"
+    FORGE_BIN=""
+    for fc in "${REPO_ROOT}/bin/trihelix-forge.exe" "${REPO_ROOT}/bin/xdna-forge.exe" "$(dirname "$EXE_LINUX")/xdna-forge.exe"; do
+        [[ -f "$fc" ]] && { FORGE_BIN="$fc"; break; }
+    done
+    if [[ -f "$GGUF_UNIX" && -n "$FORGE_BIN" ]]; then
+        mkdir -p "$(dirname "$MODEL_UNIX")"
+        echo "[recipe] Auto-forging ${MODEL_UNIX} from ${GGUF_UNIX}..."
+        "$FORGE_BIN" quantize "$(to_win "$GGUF_UNIX")" "$(to_win "$MODEL_UNIX")" < /dev/null
+    fi
+fi
+
+hf_fetch() {
+    local fname="$1"
+    mkdir -p "$MODEL_DIR"
+    echo "[recipe] Downloading ${fname} from ${HF_REPO} -> ${MODEL_DIR}..."
+    if command -v hf >/dev/null 2>&1; then
+        hf download "$HF_REPO" "$fname" --local-dir "$MODEL_DIR"
+    elif command -v huggingface-cli >/dev/null 2>&1; then
+        huggingface-cli download "$HF_REPO" "$fname" --local-dir "$MODEL_DIR"
+    else
+        python3 - "$HF_REPO" "$fname" "$MODEL_DIR" <<'PY'
+import sys
+from huggingface_hub import hf_hub_download
+hf_hub_download(repo_id=sys.argv[1], filename=sys.argv[2], local_dir=sys.argv[3])
+PY
+    fi
+}
+
+if [[ ! -f "$MODEL_UNIX" ]]; then
+    if [[ "$AUTO_DOWNLOAD" == "1" ]]; then
+        hf_fetch "Qwen4-35B-A3B-v2.xdna"
+    else
+        echo "ERROR: Missing model ${MODEL_UNIX} (set AUTO_DOWNLOAD=1 or QWEN4_MODEL)." >&2
+        exit 1
+    fi
+fi
+MODEL_WIN="$(to_win "$MODEL_UNIX")"
+
+if [[ "$DFLASH" == "1" ]]; then
+    DFLASH_FILE="${ZIG_XDNA_DFLASH:-${MODEL_DIR}/Qwen4-DFlash2.xdna}"
+    DFLASH_UNIX="$(to_unix "$DFLASH_FILE")"
+    if [[ ! -f "$DFLASH_UNIX" && "$AUTO_DOWNLOAD" == "1" ]]; then
+        hf_fetch "Qwen4-DFlash2.xdna"
+    fi
+    [[ -f "$DFLASH_UNIX" ]] && export ZIG_XDNA_DFLASH="$(to_win "$DFLASH_UNIX")"
+else
+    unset ZIG_XDNA_DFLASH ZIG_XDNA_DFLASH_XDNA || true
+fi
+
+if [[ "$ENGRAM" == "1" ]]; then
+    ENGRAM_FILE="${QWEN4_ENGRAM_GGUF:-${MODEL_DIR}/Qwen4-35B-A3B-engram-Q8_0.gguf_file}"
+    ENGRAM_UNIX="$(to_unix "$ENGRAM_FILE")"
+    if [[ ! -f "$ENGRAM_UNIX" && "$AUTO_DOWNLOAD" == "1" ]]; then
+        hf_fetch "Qwen4-35B-A3B-engram-Q8_0.gguf_file"
+    fi
+    ENGRAM_WIN="$(to_win "$ENGRAM_UNIX")"
+else
+    ENGRAM_WIN="none"
+fi
+
+export WSLENV="HRX_DLL:ZIG_XDNA_THREADS:ZIG_XDNA_DFLASH:ZIG_XDNA_DFLASH_XDNA:ZIG_XDNA_DENSE_Q8:ZIG_XDNA_PIN_MOE:ZIG_XDNA_DFLASH_LM_CHUNKS:ZIG_XDNA_MTP_K:ZIG_XDNA_MTP_LM_CHUNKS:ZIG_XDNA_LM_NPU_CHUNKS:ZIG_XDNA_QKV_MODE:ZIG_XDNA_HC_INT4:ZIG_XDNA_MTP_MOE_NPU:ZIG_XDNA_CTX:ZIG_XDNA_MAX_TOKENS:ZIG_XDNA_THINK:ZIG_XDNA_THINK_AS_CONTENT:ZIG_XDNA_LIVE_LOG:ZIG_XDNA_TEMP:ZIG_XDNA_TOP_P:ZIG_XDNA_MIN_P:ZIG_XDNA_REPEAT_PENALTY:ZIG_XDNA_SUFFIX_DRAFT:ZIG_XDNA_DRAFT_TAIL:ZIG_XDNA_CONC_MTP:ZIG_XDNA_PACK_CACHE:ZIG_XDNA_UNIV_B16_DIR:ZIG_XDNA_PF_NPU_PCT:ZIG_XDNA_PF_OUT_NPU_PCT:ZIG_XDNA_VK_PREFILL:ZIG_XDNA_VK_QKV_PCT:ZIG_XDNA_VK_OUT_PCT:ZIG_XDNA_VK_MOE_PCT:ZIG_XDNA_BATCH_WAIT_MS:ZIG_XDNA_MTP_OVERLAY:ZIG_XDNA_MTP_DENSE_ONLY:ZIG_XDNA_MTP_GATE:ZIG_XDNA_SPEC_ADAPT:ZIG_XDNA_SNAP3:ZIG_XDNA_CACHE_EVICT:ZIG_XDNA_EOS_GUARD:ZIG_XDNA_THINK_ROOM:ZIG_XDNA_VK_DECODE:ZIG_XDNA_GATHER_EARLY"
+
+if [[ "$FG_MODE" == "1" ]]; then
+    exec "$EXE_LINUX" serve "$ZIG_XDNA_UNIV_B4_DIR" "$MODEL_WIN" "$ENGRAM_WIN" "$PORT" "$HOST"
+fi
+
+echo "[recipe] Starting Qwen4-35B-A3B (TriHelix v2.2 / XDNA 2 NPU) on ${HOST}:${PORT} (log: ${LOG_FILE})..."
+nohup "$EXE_LINUX" serve "$ZIG_XDNA_UNIV_B4_DIR" "$MODEL_WIN" "$ENGRAM_WIN" "$PORT" "$HOST" > "${LOG_FILE}" 2>&1 < /dev/null &
 echo $! > "${PID_FILE}"
 
 echo -n "[recipe] Waiting for /health on port ${PORT}"

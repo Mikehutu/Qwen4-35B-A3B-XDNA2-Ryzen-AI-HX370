@@ -1,6 +1,6 @@
-# Local configuration for Qwen4-35B-A3B on AMD Ryzen AI 9 HX 370 (TriHelix v2: .xdna v2 FP8+ Grade + DFlash2 B=8)
-# Copy this file to `recipe.conf` and set your local Windows paths.
-# Never commit `recipe.conf`.
+# Optional configuration for Qwen4-35B-A3B on AMD Ryzen AI 9 HX 370 (TriHelix v2.2: 1-step Q8_0 -> .xdna v2 + DFlash2 B=8)
+# Caller environment variables (e.g. PORT=8081 ./start.sh) always take precedence over this file.
+# Copy this file to `recipe.conf` only if you need persistent custom paths. Never commit `recipe.conf`.
 
 # --- Required local paths (Windows format) ---
 ZIG_XDNA_EXE=C:\path\to\zig-xdna\zig-out\bin\zig-xdna.exe
@@ -8,7 +8,7 @@ HRX_DLL=C:\path\to\fastflow-sdk\bin\hrx.dll
 ZIG_XDNA_UNIV_B4_DIR=C:\path\to\build-univ-b4
 ZIG_XDNA_UNIV_B16_DIR=C:\path\to\build-univ-b16
 
-# Native 21.05 GB `.xdna` v2 checkpoint (`xdna-forge quantize`: 8-bit Hi4+Lo4 dense + F32 router + Planar Q8 shared/LM + WHT-128 Group-32 MoE)
+# Native 21.07 GB `.xdna` v2 checkpoint (1-step Q8_0 -> .xdna v2 with built-in 8-bit blk.40 MTP)
 QWEN4_MODEL=C:\path\to\models\Qwen4-35B-A3B-v2.xdna
 # Optional (auto-detected if placed next to QWEN4_MODEL): 411 MB RadixArk/Qwen4-35B-A3B-Dflash2 B=8 NPU drafter (`xdna-forge quantize-dflash`)
 ZIG_XDNA_DFLASH=C:\path\to\models\Qwen4-DFlash2.xdna
@@ -18,7 +18,8 @@ QWEN4_ENGRAM_GGUF=C:\path\to\models\Qwen4-35B-A3B-engram-Q8_0.gguf_file
 ZIG_XDNA_HOST=0.0.0.0
 ZIG_XDNA_PORT=8080
 
-# --- Verified optimal HX 370 TriHelix v2 + XDNA 2 NPU recipe knobs (v0.13.2) ---
+# --- Verified optimal HX 370 TriHelix v2.2 + XDNA 2 NPU recipe knobs (v0.13.4) ---
+ZIG_XDNA_GATHER_EARLY=1
 ZIG_XDNA_THREADS=16
 ZIG_XDNA_DENSE_Q8=1
 ZIG_XDNA_PIN_MOE=1
