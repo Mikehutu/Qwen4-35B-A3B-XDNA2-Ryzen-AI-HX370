@@ -1,4 +1,4 @@
-# Local configuration for Qwen4-35B-A3B on AMD Ryzen AI 9 HX 370 (TriFlow v2: .xdna v2 FP8+ Grade + DFlash2 B=8)
+# Local configuration for Qwen4-35B-A3B on AMD Ryzen AI 9 HX 370 (TriHelix v2: .xdna v2 FP8+ Grade + DFlash2 B=8)
 # Copy this file to `recipe.conf` and set your local Windows paths.
 # Never commit `recipe.conf`.
 
@@ -18,7 +18,7 @@ QWEN4_ENGRAM_GGUF=C:\path\to\models\Qwen4-35B-A3B-engram-Q8_0.gguf_file
 ZIG_XDNA_HOST=0.0.0.0
 ZIG_XDNA_PORT=8080
 
-# --- Verified optimal HX 370 TriFlow v2 + XDNA 2 NPU recipe knobs (v0.13.2) ---
+# --- Verified optimal HX 370 TriHelix v2 + XDNA 2 NPU recipe knobs (v0.13.2) ---
 ZIG_XDNA_THREADS=16
 ZIG_XDNA_DENSE_Q8=1
 ZIG_XDNA_PIN_MOE=1

@@ -1,4 +1,4 @@
-<h1 align="center">Qwen4-35B-A3B on AMD Ryzen AI 9 HX 370 (TriFlow v2)</h1>
+<h1 align="center">Qwen4-35B-A3B on AMD Ryzen AI 9 HX 370 (TriHelix v2)</h1>
 
 <p align="center">
   <sub>Full 8-Bit / FP8+ Dense & LM Head (<code>0.0319</code> nats KL = <code>2.61×</code> lower) · <code>RadixArk DFlash2 B=8</code> XDNA 2 NPU Decode (<code>25–40 tok/s</code> solo · <code>36.6 tok/s</code> <code>c=4</code>) · <code>0%</code> GPU Decode</sub>
@@ -8,7 +8,7 @@ Ready-to-run Windows 11 / WSL2 OpenAI serving recipe for [**Qwen/Qwen4-35B-A3B**
 
 ---
 
-### Why TriFlow v2 (`.xdna` v2 + `DFlash2 B=8`) Leads in BOTH Quality AND Speed
+### Why TriHelix v2 (`.xdna` v2 + `DFlash2 B=8`) Leads in BOTH Quality AND Speed
 
 - **Full 8-Bit / FP8+ Grade Quality (`2.61×` Lower KL-Divergence):** `.xdna` v2 (`q8_dense_wht128_v2`, `21.05 GB`) keeps **all 40L Dense `QKV` & `Out` in Two-Term Residual 8-Bit IRON (`Hi4 + Lo4`, `cos = 0.999984` > FP8 E4M3)**, **all 40L MoE Routers in exact `F32`**, **all Shared Experts, `HC` Mixers & the full `248,320`-vocab LM Head in lossless `Planar Q8_BF16`** (exact `Q8_BF16 × FP32` Top-64 rescoring), and **all 256 Routed Experts/layer in orthonormal `WHT-128` + Rademacher `±1` signs + Group-32 MSE `IRON INT4`** (`4×` finer group scales than per-128 `I4R128`).
 - **Bit-Exact Lossless `DFlash2 B=8` Speculative Decode at `0%` GPU:** Runs `RadixArk/Qwen4-35B-A3B-Dflash2` (`411 MB` `.xdna`, 5 GQA layers, causal `B=8` block, `hc_mixed` @ `{20,24,28,32,36}`, Dinkelbach adaptive width `1..7`) on the **32-core XDNA 2 NPU (`universal_int4_b16.xclbin`) + Zen 5 VNNI** at **`25–40 tok/s` solo** (up to **`5.71` tokens/verify step**, **`511/511` bit-exact SHA-256 greedy parity** vs pure `B=1` AR) while leaving the Radeon 890M **`100%` free**.
@@ -24,8 +24,8 @@ Ready-to-run Windows 11 / WSL2 OpenAI serving recipe for [**Qwen/Qwen4-35B-A3B**
 |---|---:|---:|---:|---:|---:|---:|---:|
 | **Untouched `UD-Q4_K_M` GGUF (`FP32` Reference)** | **`3.927152`** | `0.000%` | `0.000000` | `0.000000` | `0.000000` | `100.00%` | `100.00%` |
 | Legacy `.xdna` v1 (`19.71 GB`, 4-bit Dense/MoE/LM) | `3.948574` | `+0.545%` | `0.083256` | `0.014693` | `0.424559` | `89.50%` | `83.24%` |
-| **TriFlow v2 `.xdna` v2 (`21.05 GB`, Decode/Verify `B=4..8`)** | **`3.916272`** | **`-0.277%` (better)** | **`0.033912` (`2.46×` lower)** | **`0.004662` (`3.15×` lower)** | **`0.145151`** | **`92.75%`** (`99.62%` exact shortlist) | **`88.93%` (`+5.69 pp`)** |
-| **TriFlow v2 `.xdna` v2 (`21.05 GB`, Tri-Engine Prefill)** | **`3.898635`** | **`-0.726%` (better)** | **`0.031865` (`2.61×` lower)** | **`0.004413` (`3.33×` lower)** | **`0.164976`** | **`93.51%`** | **`89.08%` (`+5.84 pp`)** |
+| **TriHelix v2 `.xdna` v2 (`21.05 GB`, Decode/Verify `B=4..8`)** | **`3.916272`** | **`-0.277%` (better)** | **`0.033912` (`2.46×` lower)** | **`0.004662` (`3.15×` lower)** | **`0.145151`** | **`92.75%`** (`99.62%` exact shortlist) | **`88.93%` (`+5.69 pp`)** |
+| **TriHelix v2 `.xdna` v2 (`21.05 GB`, Tri-Engine Prefill)** | **`3.898635`** | **`-0.726%` (better)** | **`0.031865` (`2.61×` lower)** | **`0.004413` (`3.33×` lower)** | **`0.164976`** | **`93.51%`** | **`89.08%` (`+5.84 pp`)** |
 
 ### 2. Reasoning, Live Python Execution & Speculative Losslessness (`tools/eval_quality.py`)
 - **Multi-Step Math (`6/6 = 100%` PASS):** `warehouse` (`31008`), `mod_pow` (`13`), `trains` (`11:05`), `combinatorics` (`126`), `linear_sys` (`229`), `probability` (`47/66`) at **`28.7–40.0 tok/s`**.
@@ -38,14 +38,14 @@ Ready-to-run Windows 11 / WSL2 OpenAI serving recipe for [**Qwen/Qwen4-35B-A3B**
 
 | Configuration | Startup Time | Prefill (`pp859`–`pp1635`) | Solo Decode (`c=1`) | GPU Used |
 |---|---:|---:|---:|---:|
-| **TriFlow v2 — `.xdna` v2 + `DFlash2 B=8` (`VK_PREFILL=1`, `21.05 + 0.41 GB`)** | **`12.06 s`** | **`224.5 tok/s`** (`2×` 8-bit dense) | **`24.9–40.0 tok/s`** (code/math/tables; `22.1` prose) | **890M prefill / `0%` decode** |
-| **TriFlow v2 — `.xdna` v2 Pure `B=1` AR (`DFLASH=0, MTP_K=0`)** | `1.50 s` / `10.3 s` | `145–224.5 tok/s` | `16.71 tok/s` (8-bit reference) | **0% decode** |
+| **TriHelix v2 — `.xdna` v2 + `DFlash2 B=8` (`VK_PREFILL=1`, `21.05 + 0.41 GB`)** | **`12.06 s`** | **`224.5 tok/s`** (`2×` 8-bit dense) | **`24.9–40.0 tok/s`** (code/math/tables; `22.1` prose) | **890M prefill / `0%` decode** |
+| **TriHelix v2 — `.xdna` v2 Pure `B=1` AR (`DFLASH=0, MTP_K=0`)** | `1.50 s` / `10.3 s` | `145–224.5 tok/s` | `16.71 tok/s` (8-bit reference) | **0% decode** |
 | Legacy `.xdna` v1 + `blk.40` MTP-1 (`19.71 GB`, 4-bit dense) | **`8.93 s`** (`0.86 s` `VK=0`) | **`280.1 tok/s`** (`164.0` `VK=0`) | `32.0–34.8 tok/s` (`91.2%` acc) | 890M prefill / `0%` decode |
 | `llama.cpp b12977` Radeon 890M Vulkan + CPU Engram + MTP | `38.1 s` | `276.6 tok/s` | `23.81 tok/s` | 100% 890M |
 | `llama.cpp b12977` Radeon 890M Vulkan + CPU Engram | `32.2 s` | `329.1 tok/s` | `17.17 tok/s` | 100% 890M |
 | `llama.cpp b12977` Pure CPU (`-ngl 0`, 12c Zen 5 AVX-512) | `35.8 s` | `182.0 tok/s` | `11.54 tok/s` | 0% |
 
-### Multi-Client Concurrency (`c = 1, 2, 4, 8` Diverse Prompts · TriFlow v2 `.xdna` v2 · `0%` GPU)
+### Multi-Client Concurrency (`c = 1, 2, 4, 8` Diverse Prompts · TriHelix v2 `.xdna` v2 · `0%` GPU)
 
 | Concurrent Clients (`c`) | Scheduler Mode | Aggregate E2E (`tok/s`) | Aggregate Decode (`tok/s`) | Per-User Stream (`tok/s`) | Median TTFT (`ms`) | Live `/health` |
 |---:|---|---:|---:|---:|---:|---:|
