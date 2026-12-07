@@ -78,3 +78,8 @@ Measured via `python3 tools/bench.py --concurrency 1,2,4,8 --tokens 128` across 
 - **`eval_quality.py`:** `100% PASS` (`math=6/6`, `code=2/2`, `needle4k=True`, `c4_parity=True`)
 - **`hard_quality_eval.py` (21-task suite):** **`17/21`** (up from `14/21` on `UD-Q4_K_M`-sourced; `math=4/6`, `code=4/5`, `logic=2/3`, `struct=3/3`, `longctx=1/1`, `prose_sampled=3/3` with `dist2=0.966, dist3=0.996`)
 - **Pre-contention HX 370 Speed (`DFlash2-B8` + `Engram`, `GATHER_EARLY=1`):** `33.77 – 44.74 tok/s` single-user (`acc=69–84.2%`), `63.20 tok/s` aggregate C4 (`15.20–16.42 tok/s/user`, `acc=89.3%`).
+- **`bench.py` (`TriFlow v2.2` · `c = 1, 2, 4, 8`, 128 tokens, 2 reps):**
+  - `c=1`: **`24.41 tok/s` E2E / `28.35 tok/s` decode** (`31.92 tok/s` peak, `TTFT = 720 ms`, `/health = 2.8 ms`)
+  - `c=2`: **`26.46 tok/s` E2E / `28.04 tok/s` decode** (`14.71 tok/s/user`, `TTFT = 783 ms`)
+  - `c=4` (clean `rep=1`): **`37.21 tok/s` E2E / `38.47 tok/s` decode** (`10.43 tok/s/user`, `TTFT = 1,147 ms`); *(note: `c=4 rep=2` and `c=8` experienced background `+21` reqs on co-resident port `8083`)*.
+  - Long-prompt `1635`-tok clean `rep=3`: **`194.40 tok/s` prefill** (`TTFT = 8.41 s`), **`24.34 tok/s` decode**.
