@@ -66,3 +66,15 @@ Measured via `python3 tools/bench.py --concurrency 1,2,4,8 --tokens 128` across 
 | **`2`** | `2 × K=1` `B=4` Multi-Slot MTP | `23.47` | `24.81` | `13.15` × 2 | `877` | `3.1 ms` |
 | **`4`** | **`4 × K=1` `B=8` Multi-Slot MTP** | **`35.16` (`1.36×` vs `c=1`)** | **`36.58` (`2.19×` vs `B=1`)** | **`9.88` × 4** (`74–85.5%` acc) | `1,425` | **`3.3 ms`** |
 | **`8`** | **`4 × K=1` `B=8` + Async FIFO** | **`35.75` (`1.38×` vs `c=1`)** | **`36.56` (`2.19×` vs `B=1`)** | **`9.88` × 4** *(auto-refill)* | `10,120` | **`3.4 ms`** |
+
+---
+
+## 4. `TriFlow v2.2` (`zig-xdna v0.13.4` · 1-Step `Q8_0 -> .xdna v2` + Built-In 8-bit MTP + `GATHER_EARLY=1`)
+
+- **1-Step `Q8_0` Source (`Qwen4-35B-A3B-Q8_0-00001-of-00002.gguf`):** Eliminates `UD-Q4_K_M` double-quantization on all 256 routed experts (`120.62 s` forge, `21.07 GB`, `950/950` tensors `4096B`-aligned, `FNV-1a` verified, `dense8_cos=0.999984`, `rot_moe_cos=0.996249`).
+- **Exact `eval-kl` vs `Q8_0` FP32 Reference (`524` preds × `248,320` vocab):**
+  - Old (`UD-Q4_K_M`-sourced): `Mean KL = 0.035766 nats`, `Median = 0.005925`, `Max = 1.101578`, `Top-1 = 488/524 (93.13%)`, `Top-5 = 88.40%`
+  - **New (`TriFlow v2.2`, 1-step `Q8_0`-sourced):** **`Mean KL = 0.027559 nats` (`-23.0%`)**, **`Median = 0.004553` (`-23.2%`)**, **`Max = 0.676174` (`-38.6%`)**, **`Top-1 = 500/524 (95.42%)` (`+2.29 pts`)**, **`Top-5 = 90.04%` (`+1.64 pts`)**
+- **`eval_quality.py`:** `100% PASS` (`math=6/6`, `code=2/2`, `needle4k=True`, `c4_parity=True`)
+- **`hard_quality_eval.py` (21-task suite):** **`17/21`** (up from `14/21` on `UD-Q4_K_M`-sourced; `math=4/6`, `code=4/5`, `logic=2/3`, `struct=3/3`, `longctx=1/1`, `prose_sampled=3/3` with `dist2=0.966, dist3=0.996`)
+- **Pre-contention HX 370 Speed (`DFlash2-B8` + `Engram`, `GATHER_EARLY=1`):** `33.77 – 44.74 tok/s` single-user (`acc=69–84.2%`), `63.20 tok/s` aggregate C4 (`15.20–16.42 tok/s/user`, `acc=89.3%`).

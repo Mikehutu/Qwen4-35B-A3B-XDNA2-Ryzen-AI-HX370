@@ -60,12 +60,18 @@ Full hardware test bench, quality KL tables, and per-stage latency breakdowns: *
 
 ## Quick Start
 
-1. Build [`zig-xdna`](https://github.com/Mikehutu/zig-xdna) (`v0.13.2+`) and [`xdna-forge`](https://github.com/Mikehutu/xdna-forge), then convert the base GGUF and `RadixArk/Qwen4-35B-A3B-Dflash2` drafter once:
+1. **Option A (Pre-built `.xdna v2`, private beta):**
+   ```bash
+   hf download hutubros-lab/Qwen4-35B-A3B-XDNA2 --local-dir ./models/qwen4-35b-a3b
+   ```
+2. **Option B (1-step local forge from `Q8_0` GGUF — zero `Q4_K_M` double-quantization):**
+   Build [`zig-xdna`](https://github.com/Mikehutu/zig-xdna) (`v0.13.4+`) and [`xdna-forge`](https://github.com/Mikehutu/xdna-forge), then convert `unsloth/Qwen4-35B-A3B-GGUF` (`Q8_0` shard 1) and `RadixArk/Qwen4-35B-A3B-Dflash2` once:
    ```powershell
-   xdna-forge.exe quantize Qwen4-35B-A3B-UD-Q4_K_M-00001-of-00002.gguf Qwen4-35B-A3B-v2.xdna
+   xdna-forge.exe quantize Qwen4-35B-A3B-Q8_0-00001-of-00002.gguf Qwen4-35B-A3B-v2.xdna
    xdna-forge.exe quantize-dflash C:\path\to\Qwen4-35B-A3B-Dflash2 Qwen4-DFlash2.xdna
    ```
-2. Copy [`recipe.conf.example`](recipe.conf.example) to `recipe.conf` and set your local paths.
+   (`Qwen4-35B-A3B-v2.xdna` includes built-in 8-bit `Dual8` `blk.40` MTP, and `ZIG_XDNA_GATHER_EARLY=1` is enabled by default for async Engram prefetch.)
+3. Copy [`recipe.conf.example`](recipe.conf.example) to `recipe.conf` and set your local paths.
 3. Launch, verify quality, or benchmark anytime (WSL2 or PowerShell):
 
 ```bash
