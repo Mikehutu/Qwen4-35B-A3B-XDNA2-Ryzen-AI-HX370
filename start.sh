@@ -18,6 +18,8 @@ _ENV_HOST="${HOST:-${ZIG_XDNA_HOST:-}}"
 _ENV_PORT="${PORT:-${ZIG_XDNA_PORT:-}}"
 _ENV_MODEL_DIR="${MODEL_DIR:-}"
 _ENV_HF_REPO="${HF_REPO:-}"
+_ENV_ENGRAM_HF_REPO="${ENGRAM_HF_REPO:-}"
+_ENV_ENGRAM_HF_FILE="${ENGRAM_HF_FILE:-}"
 _ENV_AUTO_DL="${AUTO_DOWNLOAD:-}"
 _ENV_ENGRAM="${ENGRAM:-}"
 _ENV_DFLASH="${DFLASH:-}"
@@ -49,6 +51,8 @@ fi
 [[ -n "$_ENV_PORT" ]] && PORT="$_ENV_PORT"
 [[ -n "$_ENV_MODEL_DIR" ]] && MODEL_DIR="$_ENV_MODEL_DIR"
 [[ -n "$_ENV_HF_REPO" ]] && HF_REPO="$_ENV_HF_REPO"
+[[ -n "$_ENV_ENGRAM_HF_REPO" ]] && ENGRAM_HF_REPO="$_ENV_ENGRAM_HF_REPO"
+[[ -n "$_ENV_ENGRAM_HF_FILE" ]] && ENGRAM_HF_FILE="$_ENV_ENGRAM_HF_FILE"
 [[ -n "$_ENV_AUTO_DL" ]] && AUTO_DOWNLOAD="$_ENV_AUTO_DL"
 [[ -n "$_ENV_ENGRAM" ]] && ENGRAM="$_ENV_ENGRAM"
 [[ -n "$_ENV_DFLASH" ]] && DFLASH="$_ENV_DFLASH"
@@ -66,6 +70,8 @@ HOST="${HOST:-${ZIG_XDNA_HOST:-0.0.0.0}}"
 PORT="${PORT:-${ZIG_XDNA_PORT:-8080}}"
 MODEL_DIR="${MODEL_DIR:-${REPO_ROOT}/models/qwen4-35b-a3b}"
 HF_REPO="${HF_REPO:-hutubros-lab/Qwen4-35B-A3B-XDNA2}"
+ENGRAM_HF_REPO="${ENGRAM_HF_REPO:-unsloth/Qwen4-35B-A3B-GGUF}"
+ENGRAM_HF_FILE="${ENGRAM_HF_FILE:-engram/Qwen4-35B-A3B-engram-Q8_0.gguf_file}"
 AUTO_DOWNLOAD="${AUTO_DOWNLOAD:-1}"
 ENGRAM="${ENGRAM:-1}"
 DFLASH="${DFLASH:-1}"
@@ -193,22 +199,43 @@ if [[ ! -f "$MODEL_UNIX" && -n "${QWEN4_GGUF:-}" ]]; then
 fi
 
 hf_fetch() {
-    local fname="$1"
-    local dest="${MODEL_DIR}/${fname}"
+    local repo="$1"
+    local remote_path="$2"
+    local local_name="$3"
+    local dest="${MODEL_DIR}/${local_name}"
+    local dl_path="${MODEL_DIR}/${remote_path}"
     local part="${dest}.part"
-    local url="https://huggingface.co/${HF_REPO}/resolve/main/${fname}"
+    local url="https://huggingface.co/${repo}/resolve/main/${remote_path}"
     mkdir -p "$MODEL_DIR"
-    echo "[recipe] Downloading ${fname} from ${HF_REPO} -> ${MODEL_DIR}..."
+    echo "[recipe] Downloading ${remote_path} from ${repo} -> ${dest}..."
     if command -v hf >/dev/null 2>&1; then
-        hf download "$HF_REPO" "$fname" --local-dir "$MODEL_DIR" && [[ -f "$dest" ]] && return 0
+        if hf download "$repo" "$remote_path" --local-dir "$MODEL_DIR" && [[ -f "$dl_path" ]]; then
+            if [[ "$dl_path" != "$dest" ]]; then
+                mv -f "$dl_path" "$dest"
+                rmdir "$(dirname "$dl_path")" 2>/dev/null || true
+            fi
+            return 0
+        fi
     elif command -v huggingface-cli >/dev/null 2>&1; then
-        huggingface-cli download "$HF_REPO" "$fname" --local-dir "$MODEL_DIR" && [[ -f "$dest" ]] && return 0
+        if huggingface-cli download "$repo" "$remote_path" --local-dir "$MODEL_DIR" && [[ -f "$dl_path" ]]; then
+            if [[ "$dl_path" != "$dest" ]]; then
+                mv -f "$dl_path" "$dest"
+                rmdir "$(dirname "$dl_path")" 2>/dev/null || true
+            fi
+            return 0
+        fi
     elif python3 -c "import huggingface_hub" >/dev/null 2>&1; then
-        python3 - "$HF_REPO" "$fname" "$MODEL_DIR" <<'PY' && [[ -f "$dest" ]] && return 0
+        if python3 - "$repo" "$remote_path" "$MODEL_DIR" <<'PY' && [[ -f "$dl_path" ]]; then
 import sys
 from huggingface_hub import hf_hub_download
 hf_hub_download(repo_id=sys.argv[1], filename=sys.argv[2], local_dir=sys.argv[3])
 PY
+            if [[ "$dl_path" != "$dest" ]]; then
+                mv -f "$dl_path" "$dest"
+                rmdir "$(dirname "$dl_path")" 2>/dev/null || true
+            fi
+            return 0
+        fi
     fi
     if [[ -n "${HF_TOKEN:-}" ]]; then
         curl -fL -C - --progress-bar -H "Authorization: Bearer ${HF_TOKEN}" "$url" -o "$part"
@@ -220,7 +247,7 @@ PY
 
 if [[ ! -f "$MODEL_UNIX" ]]; then
     if [[ "$AUTO_DOWNLOAD" == "1" ]]; then
-        hf_fetch "Qwen4-35B-A3B-v2.xdna"
+        hf_fetch "$HF_REPO" "Qwen4-35B-A3B-v2.xdna" "Qwen4-35B-A3B-v2.xdna"
     else
         echo "ERROR: Missing model ${MODEL_UNIX} (set AUTO_DOWNLOAD=1 or QWEN4_MODEL)." >&2
         exit 1
@@ -232,7 +259,7 @@ if [[ "$DFLASH" == "1" ]]; then
     DFLASH_FILE="${ZIG_XDNA_DFLASH:-${MODEL_DIR}/Qwen4-DFlash2.xdna}"
     DFLASH_UNIX="$(to_unix "$DFLASH_FILE")"
     if [[ ! -f "$DFLASH_UNIX" && "$AUTO_DOWNLOAD" == "1" ]]; then
-        hf_fetch "Qwen4-DFlash2.xdna"
+        hf_fetch "$HF_REPO" "Qwen4-DFlash2.xdna" "Qwen4-DFlash2.xdna"
     fi
     [[ -f "$DFLASH_UNIX" ]] && export ZIG_XDNA_DFLASH="$(to_win "$DFLASH_UNIX")"
 else
@@ -243,7 +270,7 @@ if [[ "$ENGRAM" == "1" ]]; then
     ENGRAM_FILE="${QWEN4_ENGRAM_GGUF:-${MODEL_DIR}/Qwen4-35B-A3B-engram-Q8_0.gguf_file}"
     ENGRAM_UNIX="$(to_unix "$ENGRAM_FILE")"
     if [[ ! -f "$ENGRAM_UNIX" && "$AUTO_DOWNLOAD" == "1" ]]; then
-        hf_fetch "Qwen4-35B-A3B-engram-Q8_0.gguf_file"
+        hf_fetch "$ENGRAM_HF_REPO" "$ENGRAM_HF_FILE" "Qwen4-35B-A3B-engram-Q8_0.gguf_file"
     fi
     ENGRAM_WIN="$(to_win "$ENGRAM_UNIX")"
 else

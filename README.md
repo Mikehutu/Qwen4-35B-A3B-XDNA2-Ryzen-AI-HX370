@@ -55,7 +55,7 @@ Full hardware test bench, KL tables, and per-stage breakdowns: **[`docs/measurem
 
 ## Quick Start (2 Commands, Zero Python)
 
-`.\start.ps1` (Windows PowerShell) or `./start.sh` (WSL2) automatically downloads the `trihelix-win-x64.zip` runtime + XDNA 2 kernels, checks the VC++ Redistributable, downloads `.xdna v2` weights from `hutubros-lab/Qwen4-35B-A3B-XDNA2`, and exposes an OpenAI-compatible endpoint at `http://127.0.0.1:8080/v1`:
+`.\start.ps1` (Windows PowerShell) or `./start.sh` (WSL2) automatically downloads the `trihelix-win-x64.zip` runtime + XDNA 2 kernels, checks the VC++ Redistributable, downloads `.xdna v2` weights from `hutubros-lab/Qwen4-35B-A3B-XDNA2` (and `Qwen4-35B-A3B-engram-Q8_0.gguf_file` directly from `unsloth/Qwen4-35B-A3B-GGUF`), and exposes an OpenAI-compatible endpoint at `http://127.0.0.1:8080/v1`:
 
 ```powershell
 git clone https://github.com/Mikehutu/Qwen4-35B-A3B-XDNA2-Ryzen-AI-HX370.git
@@ -80,7 +80,8 @@ curl -s http://127.0.0.1:8080/v1/chat/completions \
 |---|---|---|
 | `PORT` / `HOST` | `8080` / `0.0.0.0` | OpenAI HTTP/SSE bind port and host |
 | `MODEL_DIR` | `./models/qwen4-35b-a3b` | Local directory for `.xdna` and Engram files |
-| `HF_REPO` | `hutubros-lab/Qwen4-35B-A3B-XDNA2` | Hugging Face repo for auto-download |
+| `HF_REPO` | `hutubros-lab/Qwen4-35B-A3B-XDNA2` | Hugging Face repo for `.xdna` weights |
+| `ENGRAM_HF_REPO` | `unsloth/Qwen4-35B-A3B-GGUF` | Upstream Hugging Face repo for `Q8_0` Engram |
 | `AUTO_DOWNLOAD` | `1` | Auto-download missing weights (`0` to disable) |
 | `ENGRAM` / `DFLASH` | `1` / `1` | Enable `Q8_0` Engram (`1`/`0`) and `DFlash2 B=8` (`1`/`0`) |
 | `VK_PREFILL` | `1` | Tri-Engine Radeon 890M Vulkan prefill (`0` for strict `0%` GPU always) |

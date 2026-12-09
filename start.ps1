@@ -41,6 +41,8 @@ $HostAddr = Get-Cfg @("HOST", "TRIHELIX_HOST", "ZIG_XDNA_HOST") "0.0.0.0"
 $Port = Get-Cfg @("PORT", "TRIHELIX_PORT", "ZIG_XDNA_PORT") "8080"
 $ModelDir = Get-Cfg @("MODEL_DIR") (Join-Path $RepoRoot "models\qwen4-35b-a3b")
 $HfRepo = Get-Cfg @("HF_REPO") "hutubros-lab/Qwen4-35B-A3B-XDNA2"
+$EngramHfRepo = Get-Cfg @("ENGRAM_HF_REPO") "unsloth/Qwen4-35B-A3B-GGUF"
+$EngramHfFile = Get-Cfg @("ENGRAM_HF_FILE") "engram/Qwen4-35B-A3B-engram-Q8_0.gguf_file"
 $AutoDownload = Get-Cfg @("AUTO_DOWNLOAD") "1"
 $ReleaseUrl = Get-Cfg @("TRIHELIX_RELEASE_URL") "https://github.com/Mikehutu/trihelix/releases/download/v1.0.0/trihelix-win-x64.zip"
 $UseEngram = Get-Cfg @("ENGRAM") "1"
@@ -165,19 +167,34 @@ if ($B16Dir) {
     $env:ZIG_XDNA_UNIV_B16_DIR = $B16Dir
 }
 
-function Fetch-HfFile($fname) {
+function Fetch-HfFile($repo, $remotePath, $localName) {
     New-Item -ItemType Directory -Force -Path $ModelDir | Out-Null
-    $dest = Join-Path $ModelDir $fname
-    Write-Host "[recipe] Downloading $fname from $HfRepo -> $ModelDir..."
+    $dest = Join-Path $ModelDir $localName
+    $dlPath = Join-Path $ModelDir ($remotePath -replace '/', '\')
+    Write-Host "[recipe] Downloading $remotePath from $repo -> $dest..."
     if (Get-Command hf -ErrorAction SilentlyContinue) {
-        & hf download $HfRepo $fname --local-dir $ModelDir
-        if ($LASTEXITCODE -eq 0 -and (Test-Path $dest)) { return }
+        & hf download $repo $remotePath --local-dir $ModelDir
+        if ($LASTEXITCODE -eq 0 -and (Test-Path $dlPath)) {
+            if ($dlPath -ne $dest) {
+                Move-Item -Force "$dlPath" "$dest"
+                $parent = Split-Path $dlPath -Parent
+                if ((Test-Path $parent) -and -not (Get-ChildItem -Force $parent)) { Remove-Item -Force $parent }
+            }
+            return
+        }
     } elseif (Get-Command huggingface-cli -ErrorAction SilentlyContinue) {
-        & huggingface-cli download $HfRepo $fname --local-dir $ModelDir
-        if ($LASTEXITCODE -eq 0 -and (Test-Path $dest)) { return }
+        & huggingface-cli download $repo $remotePath --local-dir $ModelDir
+        if ($LASTEXITCODE -eq 0 -and (Test-Path $dlPath)) {
+            if ($dlPath -ne $dest) {
+                Move-Item -Force "$dlPath" "$dest"
+                $parent = Split-Path $dlPath -Parent
+                if ((Test-Path $parent) -and -not (Get-ChildItem -Force $parent)) { Remove-Item -Force $parent }
+            }
+            return
+        }
     }
 
-    $url = "https://huggingface.co/$HfRepo/resolve/main/$fname"
+    $url = "https://huggingface.co/$repo/resolve/main/$remotePath"
     $part = "$dest.part"
     if (Get-Command curl.exe -ErrorAction SilentlyContinue) {
         if ($env:HF_TOKEN) {
@@ -186,7 +203,7 @@ function Fetch-HfFile($fname) {
             & curl.exe -fL -C - --progress-bar "$url" -o "$part"
         }
         if ($LASTEXITCODE -ne 0) {
-            Write-Error "Failed to download $fname from $url (exit $LASTEXITCODE)"
+            Write-Error "Failed to download $remotePath from $url (exit $LASTEXITCODE)"
             exit 1
         }
         Move-Item -Force "$part" "$dest"
@@ -212,8 +229,8 @@ if (-not (Test-Path $ModelFile)) {
     }
     if (-not (Test-Path $ModelFile)) {
         if ($AutoDownload -eq "1") {
-            Write-Host "[recipe] First-time setup: downloading Qwen4-35B-A3B .xdna weights (~21.5 GB, or ~42 GB with Engram)..."
-            Fetch-HfFile "Qwen4-35B-A3B-v2.xdna"
+            Write-Host "[recipe] First-time setup: downloading Qwen4-35B-A3B .xdna weights (~21.5 GB, plus ~20.3 GB Engram from upstream)..."
+            Fetch-HfFile $HfRepo "Qwen4-35B-A3B-v2.xdna" "Qwen4-35B-A3B-v2.xdna"
         } else {
             Write-Error "Missing model $ModelFile"
             exit 1
@@ -223,13 +240,13 @@ if (-not (Test-Path $ModelFile)) {
 
 if ($UseDflash -eq "1") {
     $DflashFile = Get-Cfg @("TRIHELIX_DFLASH", "ZIG_XDNA_DFLASH") (Join-Path $ModelDir "Qwen4-DFlash2.xdna")
-    if (-not (Test-Path $DflashFile) -and $AutoDownload -eq "1") { Fetch-HfFile "Qwen4-DFlash2.xdna" }
+    if (-not (Test-Path $DflashFile) -and $AutoDownload -eq "1") { Fetch-HfFile $HfRepo "Qwen4-DFlash2.xdna" "Qwen4-DFlash2.xdna" }
     if (Test-Path $DflashFile) { $env:ZIG_XDNA_DFLASH = $DflashFile }
 }
 
 if ($UseEngram -eq "1") {
     $Engram = Get-Cfg @("QWEN4_ENGRAM_GGUF") (Join-Path $ModelDir "Qwen4-35B-A3B-engram-Q8_0.gguf_file")
-    if (-not (Test-Path $Engram) -and $AutoDownload -eq "1") { Fetch-HfFile "Qwen4-35B-A3B-engram-Q8_0.gguf_file" }
+    if (-not (Test-Path $Engram) -and $AutoDownload -eq "1") { Fetch-HfFile $EngramHfRepo $EngramHfFile "Qwen4-35B-A3B-engram-Q8_0.gguf_file" }
 } else {
     $Engram = "none"
 }
