@@ -1,4 +1,4 @@
-<h1 align="center">Qwen4-35B-A3B on AMD Ryzen AI 9 HX 370 (TriHelix v2.2)</h1>
+<h1 align="center">Qwen4-35B-A3B on AMD Ryzen AI 9 HX 370 (TriHelix v1.0.0)</h1>
 
 <p align="center">
   <sub>1-Step <code>Q8_0 -> .xdna v2</code> (<code>0.0276</code> nats KL vs <code>Q8_0</code> · <code>95.42%</code> Top-1 · <code>17/21</code> Hard Eval) · <code>RadixArk DFlash2 B=8</code> XDNA 2 NPU Decode (<code>28–44 tok/s</code> solo · <code>37–63 tok/s</code> <code>c=4</code>) · <code>0%</code> GPU Decode</sub>
@@ -53,27 +53,26 @@ Full hardware test bench, KL tables, and per-stage breakdowns: **[`docs/measurem
 
 ---
 
-## Quick Start (Zero-Config OpenAI Endpoint)
+## Quick Start (2 Commands, Zero Python)
 
-`start.sh` / `start.ps1` automatically discover `./bin` & `./kernels`, download missing `.xdna v2` weights from `HF_REPO` (or auto-forge from `QWEN4_GGUF`), and expose an OpenAI-compatible `/v1/chat/completions` endpoint:
+`.\start.ps1` (Windows PowerShell) or `./start.sh` (WSL2) automatically downloads the `trihelix-win-x64.zip` runtime + XDNA 2 kernels, checks the VC++ Redistributable, downloads `.xdna v2` weights from `hutubros-lab/Qwen4-35B-A3B-XDNA2`, and exposes an OpenAI-compatible endpoint at `http://127.0.0.1:8080/v1`:
 
-```bash
-# Default: downloads weights if needed and starts on http://0.0.0.0:8080/v1
-./start.sh               # or .\start.ps1 on Windows PowerShell
-
-# Override any knob inline via environment variables (no config file needed):
-PORT=8081 THINK=0 ./start.sh
-./start.sh --fg          # foreground mode
-
-# Verify quality & speed:
-python3 tools/eval_quality.py --base-url http://127.0.0.1:8080
-python3 tools/hard_quality_eval.py --url http://127.0.0.1:8080 --model qwen4-35b-a3b
-python3 tools/bench.py --url http://127.0.0.1:8080 --concurrency 1,2,4 --tokens 128
-
-./stop.sh                # clean stop — 0% residual RAM/CPU (or .\stop.ps1)
+```powershell
+git clone https://github.com/Mikehutu/Qwen4-35B-A3B-XDNA2-Ryzen-AI-HX370.git
+cd Qwen4-35B-A3B-XDNA2-Ryzen-AI-HX370
+.\start.ps1              # or ./start.sh in WSL2
 ```
 
-*(Note: `zig-xdna`, `xdna-forge`, and `hutubros-lab/Qwen4-35B-A3B-XDNA2` are currently in pre-release staging; copy [`recipe.conf.example`](recipe.conf.example) to `recipe.conf` only if you want persistent custom local paths.)*
+Test the live endpoint:
+```bash
+curl -s http://127.0.0.1:8080/v1/chat/completions \
+  -H "Content-Type: application/json" \
+  -d '{"model":"qwen4-35b-a3b","messages":[{"role":"user","content":"Hello!"}],"max_tokens":64}'
+
+.\stop.ps1               # clean stop — 0% residual RAM/CPU (or ./stop.sh)
+```
+
+*(Note: `hutubros-lab/Qwen4-35B-A3B-XDNA2` is currently in pre-release staging; copy [`recipe.conf.example`](recipe.conf.example) to `recipe.conf` only if you want persistent custom local paths.)*
 
 ### Environment Variables
 

@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
-# Start the Qwen4-35B-A3B XDNA 2 NPU OpenAI server (TriHelix v2.2 / zig-xdna v0.13.4).
-# Zero-config: env vars override optional recipe.conf; auto-discovers ./bin & ./kernels,
-# and auto-downloads missing .xdna weights from Hugging Face (or auto-forges from QWEN4_GGUF).
+# Start the Qwen4-35B-A3B XDNA 2 NPU OpenAI server (TriHelix v1.0.0).
+# Zero-config: env vars override optional recipe.conf; auto-downloads TriHelix + kernels
+# and missing .xdna weights from Hugging Face (no Python required).
 # Usage: ./start.sh [--fg] | PORT=8080 THINK=0 ./start.sh
 set -euo pipefail
 
@@ -93,11 +93,18 @@ export ZIG_XDNA_THINK_AS_CONTENT="${ZIG_XDNA_THINK_AS_CONTENT:-1}"
 export ZIG_XDNA_LIVE_LOG="${ZIG_XDNA_LIVE_LOG:-1}"
 export ZIG_XDNA_SUFFIX_DRAFT="${ZIG_XDNA_SUFFIX_DRAFT:-1}"
 
+if [[ -f "/mnt/c/Windows/System32/vcruntime140_1.dll" ]]; then
+    :
+elif [[ -d "/mnt/c/Windows/System32" ]]; then
+    echo "[recipe] WARNING: Missing C:\\Windows\\System32\\vcruntime140_1.dll (required by hrx.dll)." >&2
+    echo "[recipe] Install with: powershell.exe -Command \"winget install -e --id Microsoft.VCRedist.2015+.x64\"" >&2
+fi
+
 # 2. Check if already running on this specific PORT
 WIN_HOST="$(ip route show default | awk '{print $3; exit}')"
 for candidate in "127.0.0.1" "$WIN_HOST"; do
     [[ -z "$candidate" ]] && continue
-    if HEALTH="$(curl -fsS -m 1 "http://${candidate}:${PORT}/health" 2>/dev/null)" && [[ "$HEALTH" == *'"zig-xdna"'* ]]; then
+    if HEALTH="$(curl -fsS -m 1 "http://${candidate}:${PORT}/health" 2>/dev/null)" && [[ "$HEALTH" == *'"trihelix"'* || "$HEALTH" == *'"zig-xdna"'* ]]; then
         echo "[recipe] Already running at http://${candidate}:${PORT} -> ${HEALTH}"
         echo "[recipe] Stop with ./stop.sh or inspect with ./status.sh"
         exit 0
@@ -123,23 +130,37 @@ to_unix() {
 }
 
 # 3. Auto-discover engine binary, hrx.dll, and XDNA 2 kernels
+TRIHELIX_RELEASE_URL="${TRIHELIX_RELEASE_URL:-https://github.com/Mikehutu/trihelix/releases/download/v1.0.0/trihelix-win-x64.zip}"
 if [[ -z "${ZIG_XDNA_EXE:-}" ]]; then
     for cand in "${REPO_ROOT}/bin/trihelix.exe" "${REPO_ROOT}/bin/zig-xdna.exe" "${TRIHELIX_HOME:-}/bin/trihelix.exe" "${TRIHELIX_HOME:-}/bin/zig-xdna.exe"; do
         [[ -n "$cand" && -f "$cand" ]] && { ZIG_XDNA_EXE="$cand"; break; }
     done
 fi
-if [[ -z "${ZIG_XDNA_EXE:-}" && -n "${TRIHELIX_RELEASE_URL:-}" && "$AUTO_DOWNLOAD" == "1" ]]; then
-    echo "[recipe] Downloading TriHelix engine bundle from ${TRIHELIX_RELEASE_URL}..."
+NEED_BUNDLE=0
+[[ -z "${ZIG_XDNA_EXE:-}" ]] && NEED_BUNDLE=1
+[[ -z "${ZIG_XDNA_UNIV_B4_DIR:-}" && ! -f "${REPO_ROOT}/kernels/build-univ-b4/universal_int4_b4.xclbin" ]] && NEED_BUNDLE=1
+
+if [[ "$NEED_BUNDLE" == "1" && "$AUTO_DOWNLOAD" == "1" ]]; then
+    echo "[recipe] Downloading TriHelix v1.0.0 runtime + XDNA 2 kernels from ${TRIHELIX_RELEASE_URL}..."
     mkdir -p "${REPO_ROOT}/bin" "${REPO_ROOT}/kernels"
-    curl -fsSL "$TRIHELIX_RELEASE_URL" -o /tmp/trihelix-bundle.zip
-    unzip -qo /tmp/trihelix-bundle.zip -d "${REPO_ROOT}"
-    rm -f /tmp/trihelix-bundle.zip
+    TMP_ZIP="/tmp/trihelix-bundle-$$.zip"
+    if [[ -n "${GH_TOKEN:-${GITHUB_TOKEN:-}}" ]]; then
+        curl -fL --progress-bar -H "Authorization: Bearer ${GH_TOKEN:-${GITHUB_TOKEN}}" "$TRIHELIX_RELEASE_URL" -o "$TMP_ZIP"
+    else
+        curl -fL --progress-bar "$TRIHELIX_RELEASE_URL" -o "$TMP_ZIP"
+    fi
+    if command -v unzip >/dev/null 2>&1; then
+        unzip -qo "$TMP_ZIP" -d "${REPO_ROOT}"
+    else
+        python3 -m zipfile -e "$TMP_ZIP" "${REPO_ROOT}"
+    fi
+    rm -f "$TMP_ZIP"
     for cand in "${REPO_ROOT}/bin/trihelix.exe" "${REPO_ROOT}/bin/zig-xdna.exe"; do
         [[ -f "$cand" ]] && { ZIG_XDNA_EXE="$cand"; break; }
     done
 fi
 if [[ -z "${ZIG_XDNA_EXE:-}" ]]; then
-    echo "ERROR: Engine binary not found. Set ZIG_XDNA_EXE / TRIHELIX_BIN, place zig-xdna.exe in ./bin/, or set TRIHELIX_RELEASE_URL." >&2
+    echo "ERROR: Engine binary not found. Set ZIG_XDNA_EXE / TRIHELIX_BIN, or re-run with AUTO_DOWNLOAD=1." >&2
     exit 1
 fi
 EXE_LINUX="$(to_unix "$ZIG_XDNA_EXE")"
@@ -173,19 +194,28 @@ fi
 
 hf_fetch() {
     local fname="$1"
+    local dest="${MODEL_DIR}/${fname}"
+    local part="${dest}.part"
+    local url="https://huggingface.co/${HF_REPO}/resolve/main/${fname}"
     mkdir -p "$MODEL_DIR"
     echo "[recipe] Downloading ${fname} from ${HF_REPO} -> ${MODEL_DIR}..."
     if command -v hf >/dev/null 2>&1; then
-        hf download "$HF_REPO" "$fname" --local-dir "$MODEL_DIR"
+        hf download "$HF_REPO" "$fname" --local-dir "$MODEL_DIR" && [[ -f "$dest" ]] && return 0
     elif command -v huggingface-cli >/dev/null 2>&1; then
-        huggingface-cli download "$HF_REPO" "$fname" --local-dir "$MODEL_DIR"
-    else
-        python3 - "$HF_REPO" "$fname" "$MODEL_DIR" <<'PY'
+        huggingface-cli download "$HF_REPO" "$fname" --local-dir "$MODEL_DIR" && [[ -f "$dest" ]] && return 0
+    elif python3 -c "import huggingface_hub" >/dev/null 2>&1; then
+        python3 - "$HF_REPO" "$fname" "$MODEL_DIR" <<'PY' && [[ -f "$dest" ]] && return 0
 import sys
 from huggingface_hub import hf_hub_download
 hf_hub_download(repo_id=sys.argv[1], filename=sys.argv[2], local_dir=sys.argv[3])
 PY
     fi
+    if [[ -n "${HF_TOKEN:-}" ]]; then
+        curl -fL -C - --progress-bar -H "Authorization: Bearer ${HF_TOKEN}" "$url" -o "$part"
+    else
+        curl -fL -C - --progress-bar "$url" -o "$part"
+    fi
+    mv -f "$part" "$dest"
 }
 
 if [[ ! -f "$MODEL_UNIX" ]]; then

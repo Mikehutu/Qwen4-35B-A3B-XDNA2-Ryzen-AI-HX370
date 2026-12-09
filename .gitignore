@@ -9,3 +9,8 @@ recipe.conf
 *.xdna
 __pycache__/
 *.pyc
+bin/
+kernels/
+models/
+*.part
+*.zip
