@@ -122,7 +122,8 @@ function Fetch-HfFile($fname) {
 $ModelFile = Get-Cfg @("QWEN4_MODEL") (Join-Path $ModelDir "Qwen4-35B-A3B-v2.xdna")
 if (-not (Test-Path $ModelFile)) {
     if ($env:QWEN4_GGUF -and (Test-Path $env:QWEN4_GGUF)) {
-        $ForgeExe = Join-Path (Split-Path $Exe -Parent) "xdna-forge.exe"
+        $ForgeExe = Join-Path (Split-Path $Exe -Parent) "trihelix-forge.exe"
+        if (-not (Test-Path $ForgeExe)) { $ForgeExe = Join-Path (Split-Path $Exe -Parent) "xdna-forge.exe" }
         if (Test-Path $ForgeExe) {
             New-Item -ItemType Directory -Force -Path (Split-Path $ModelFile -Parent) | Out-Null
             Write-Host "[recipe] Auto-forging $ModelFile from $($env:QWEN4_GGUF)..."
@@ -148,12 +149,16 @@ if ($UseEngram -eq "1") {
     $Engram = "none"
 }
 
+if (-not $env:ZIG_XDNA_UNIV_B4_DIR) {
+    Write-Error "XDNA 2 B4 kernel directory not found. Set ZIG_XDNA_UNIV_B4_DIR or place kernels in .\kernels\build-univ-b4\"
+    exit 1
+}
 if ($Foreground) {
     & $Exe serve $env:ZIG_XDNA_UNIV_B4_DIR $ModelFile $Engram $Port $HostAddr
     exit $LASTEXITCODE
 }
 
-Write-Host "[recipe] Starting Qwen4-35B-A3B (TriHelix v2.2 / XDNA 2 NPU) on ${HostAddr}:${Port} (log: $LogFile)..."
+Write-Host "[recipe] Starting Qwen4-35B-A3B (TriHelix / XDNA 2 NPU) on ${HostAddr}:${Port} (log: $LogFile)..."
 $proc = Start-Process -FilePath $Exe `
     -ArgumentList "serve", "`"$($env:ZIG_XDNA_UNIV_B4_DIR)`"", "`"$ModelFile`"", "`"$Engram`"", $Port, $HostAddr `
     -WindowStyle Hidden `

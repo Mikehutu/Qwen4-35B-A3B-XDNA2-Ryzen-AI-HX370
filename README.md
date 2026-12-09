@@ -4,7 +4,7 @@
   <sub>1-Step <code>Q8_0 -> .xdna v2</code> (<code>0.0276</code> nats KL vs <code>Q8_0</code> · <code>95.42%</code> Top-1 · <code>17/21</code> Hard Eval) · <code>RadixArk DFlash2 B=8</code> XDNA 2 NPU Decode (<code>28–44 tok/s</code> solo · <code>37–63 tok/s</code> <code>c=4</code>) · <code>0%</code> GPU Decode</sub>
 </p>
 
-Ready-to-run Windows 11 / WSL2 OpenAI-compatible serving recipe for [**Qwen/Qwen4-35B-A3B**](https://huggingface.co/Qwen/Qwen4-35B-A3B) (Apache-2.0) + [**RadixArk/Qwen4-35B-A3B-Dflash2**](https://huggingface.co/RadixArk/Qwen4-35B-A3B-Dflash2) (`411 MB` `B=8` block drafter) + live `20.27 GB` `Q8_0` Engram on an **AMD Ryzen AI 9 HX 370** (`32-core XDNA 2 NPU` + `16-CU Radeon 890M` + `12c Zen 5` + `64–96 GB DDR5-5600`), powered by [`zig-xdna`](https://github.com/Mikehutu/zig-xdna) (`v0.13.4`) and [`xdna-forge`](https://github.com/Mikehutu/xdna-forge).
+Ready-to-run Windows 11 / WSL2 OpenAI-compatible serving recipe for [**Qwen/Qwen4-35B-A3B**](https://huggingface.co/Qwen/Qwen4-35B-A3B) (Apache-2.0) + [**RadixArk/Qwen4-35B-A3B-Dflash2**](https://huggingface.co/RadixArk/Qwen4-35B-A3B-Dflash2) (`411 MB` `B=8` block drafter) + live `20.27 GB` `Q8_0` Engram on an **AMD Ryzen AI 9 HX 370** (`32-core XDNA 2 NPU` + `16-CU Radeon 890M` + `12c Zen 5` + `64–96 GB DDR5-5600`), powered by [**TriHelix**](https://github.com/Mikehutu/trihelix) (`trihelix.exe` + `trihelix-forge.exe`). Requires Windows 11, AMD NPU driver, and Microsoft Visual C++ 2015–2022 Redistributable (x64).
 
 ---
 

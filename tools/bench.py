@@ -48,7 +48,7 @@ def resolve_url(url: str) -> str:
         with urllib.request.urlopen(f"{url.rstrip('/')}/health", timeout=1.5) as r:
             if r.status == 200:
                 info = json.loads(r.read().decode("utf-8", errors="replace"))
-                if info.get("engine") == "zig-xdna":
+                if info.get("engine") in ("trihelix", "zig-xdna"):
                     return url.rstrip("/")
     except Exception:
         pass
@@ -65,7 +65,7 @@ def resolve_url(url: str) -> str:
                 with urllib.request.urlopen(f"{alt}/health", timeout=1.5) as r:
                     if r.status == 200:
                         info = json.loads(r.read().decode("utf-8", errors="replace"))
-                        if info.get("engine") == "zig-xdna":
+                        if info.get("engine") in ("trihelix", "zig-xdna"):
                             return alt
         except Exception:
             pass
