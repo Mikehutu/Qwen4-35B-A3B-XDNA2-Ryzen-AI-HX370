@@ -101,6 +101,7 @@ Requires **Windows 11**, **AMD NPU (MCDM) driver**, and **Microsoft Visual C++ 2
 | `AUTO_DOWNLOAD` | `1` | Auto-download TriHelix + weights (`0` to disable) |
 | `ENGRAM` / `DFLASH` | `1` / `1` | Enable `Q8_0` Engram (`1`/`0`) and `DFlash2 B=8` (`1`/`0`) |
 | `VK_PREFILL` | `1` | Radeon 890M Vulkan prefill (`0` for strict `0%` GPU always) |
+| `ZIG_XDNA_VK_ATTN` / `ZIG_XDNA_VK_ATTN_PCT` | `1` / `80` | Vulkan flash-attention mode (`0`=off, `1`=auto) and GPU token share (`%`, remainder overlaps on Zen 5) |
 | `GATHER_EARLY` | `1` | Async Win32 `PrefetchVirtualMemory` Engram prefetch before Layer 0 |
 | `THINK` / `CTX` / `THREADS` | `0` / `65536` / `16` | Thinking mode, context length, and Zen 5 thread count |
 
