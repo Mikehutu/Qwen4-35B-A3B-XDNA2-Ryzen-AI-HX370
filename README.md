@@ -69,6 +69,12 @@ Run [**Qwen/Qwen4-35B-A3B**](https://huggingface.co/Qwen/Qwen4-35B-A3B) + [**Rad
 | `llama.cpp b12977` Radeon 890M Vulkan + CPU Engram + MTP | `38.1 s` | `276.6 tok/s` | `23.81 tok/s` | 100% 890M |
 | `llama.cpp b12977` Pure CPU (`-ngl 0`, 12c Zen 5 AVX-512) | `35.8 s` | `182.0 tok/s` | `11.54 tok/s` | 0% |
 
+**Why TriHelix wins on Ryzen AI 9 HX 370 (Real Numbers):**
+- **2.46× faster decode** than `llama.cpp` CPU (`28.35` vs `11.54 tok/s`, peak `44.74 tok/s`).
+- **+19% faster solo decode** than `llama.cpp` Radeon 890M Vulkan + MTP (`28.35` vs `23.81 tok/s`) while using **`0%` GPU** instead of **`100%` GPU**.
+- **2.6–3.2× faster startup** (`12–14.7 s` vs `35.8–38.1 s`) via zero-repack `.xdna v2`.
+- **Who this recipe is for:** Developers and researchers on **AMD Ryzen AI 9 HX 370** laptops or mini-PCs (`64–96 GB` DDR5, Windows 11) running local coding agents (Cursor, Continue, Open WebUI, Pi) who want fast 35B MoE inference without locking up their GPU.
+
 | Concurrent Clients (`c`) | Aggregate E2E (`tok/s`) | Aggregate Decode (`tok/s`) | Per-User Stream (`tok/s`) | Median TTFT (`ms`) | Live `/health` |
 |---:|---:|---:|---:|---:|---:|
 | **`1`** (`DFlash2 B=8`) | **`24.41`** | **`28.35`** (`31.92` peak) | `28.35` | `720` | `2.8 ms` |
