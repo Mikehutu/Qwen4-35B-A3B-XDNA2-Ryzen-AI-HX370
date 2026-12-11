@@ -36,8 +36,13 @@ Run [**Qwen/Qwen4-35B-A3B**](https://huggingface.co/Qwen/Qwen4-35B-A3B) + [**Rad
 
 ## How It Works (Plain English + Technicals)
 
-- **1-Step `Q8_0 -> .xdna v2` (No Double-Quantization):** Converting a 4-bit GGUF into another 4-bit format compounds rounding errors. TriHelix converts directly from `Q8_0` (`Mean KL = 0.027559 nats`, `95.42%` Top-1): **all 40L Dense `QKV` & `Out` + `blk.40` MTP** stay in 8-bit `Dual8` (`Hi4+Lo4`, `cos = 0.999984`), **all 40L MoE Routers** stay in exact `F32`, **Shared Experts & `248K` LM Head** stay in `Planar Q8_BF16`, and **256 Routed Experts/layer** use `WHT-128` + Group-32 MSE `IRON INT4`.
+- **1-Step `Q8_0 -> .xdna v2` (Halves Size, Keeps Quality):** A `Q8_0` Qwen4-35B-A3B model is `~37 GB` (excluding Engram). TriHelix shrinks it to **`21.07 GB`** in one step with **`Mean KL = 0.027559 nats`** and **`95.42%` Top-1 agreement** — no double-quantization from 4-bit GGUF. Think of it like packing a fragile shipment: you only shrink the bulky parts and keep the delicate parts padded.
+  - **Sensitive dense layers (`40L` `QKV`, `Out`, and `blk.40` MTP):** Stored in 8-bit `Dual8` (`Hi4+Lo4`, cosine similarity `0.999984`). Each weight is split into two 4-bit halves so the NPU computes 8-bit accuracy on 4-bit hardware.
+  - **MoE routers (`40L`):** Kept in exact `F32` so expert routing decisions do not drift.
+  - **Shared experts & `248K` LM Head:** Kept in `Planar Q8_BF16` for sharp token probabilities.
+  - **256 Routed Experts/layer (the bulk of the model):** Rotated with an orthonormal `WHT-128` (Walsh-Hadamard Transform) to spread out outlier spikes before Group-32 MSE-calibrated `IRON INT4` quantization.
 - **`DFlash2 B=8` Lossless Drafting (`0%` GPU Decode):** A tiny `411 MB` helper drafts up to 8 tokens ahead on the **32-core XDNA 2 NPU (`universal_int4_b16.xclbin`)**, and the main model verifies them in one glance (`511/511` bit-exact SHA-256 greedy parity). Your Radeon 890M stays **`100%` free** during token generation.
+- **Vulkan Flash-Attention + Hybrid Prefill (`890M` + `Zen 5`):** During long prompts, Radeon 890M runs packed `f16vec4` causal flash-attention (`ZIG_XDNA_VK_ATTN_PCT=80`) while Zen 5 AVX-512 computes the remaining 20% of tokens in parallel.
 - **Engram in System RAM (`TRIHELIX_GATHER_EARLY=1`):** The `20.27 GB` `Q8_0` Engram file works like a fast lookup dictionary in RAM. TriHelix prefetches only the 16 needed rows (`~2.2 KB`) per token before Layer 0 via async Win32 `PrefetchVirtualMemory`.
 
 ---
@@ -69,6 +74,15 @@ Run [**Qwen/Qwen4-35B-A3B**](https://huggingface.co/Qwen/Qwen4-35B-A3B) + [**Rad
 | **`1`** (`DFlash2 B=8`) | **`24.41`** | **`28.35`** (`31.92` peak) | `28.35` | `720` | `2.8 ms` |
 | **`2`** (`2 × K=1` `B=4` MTP) | **`26.46`** | **`28.04`** | `14.71` × 2 | `783` | `3.2 ms` |
 | **`4`** (`4 × K=1` `B=8` MTP, clean `rep=1`) | **`37.21`** | **`38.47`** (`63.20` burst) | `10.43` × 4 | `1,147` | `2.9 ms` |
+
+### 3. Deep-Context Prefill Scaling (Vulkan Flash-Attention + Hybrid `80/20` GPU/CPU Split)
+
+| Prompt Length | Attention Path | `GDN+Attn` Time | Total Prefill Time | Prefill Throughput | Gain vs CPU |
+|---:|---|---:|---:|---:|---:|
+| `15,816` tok (`16K`) | CPU Flash-Attn (`ZIG_XDNA_VK_ATTN=0`) | `84.38 s` | `136.02 s` | `116.3 tok/s` | baseline |
+| `15,816` tok (`16K`) | GPU 100% Vulkan Flash-Attn (`v1`) | `26.60 s` | `82.64 s` | `191.4 tok/s` | `+64.6%` (`3.17×` GDN+Attn) |
+| **`15,816` tok (`16K`)** | **GPU `v4` (`f16vec4`) + Hybrid `80/20` CPU Split** | **`25.22 s`** | **`75.83 s`** | **`208.6 tok/s`** | **`+79.4%` (`3.35×` GDN+Attn)** |
+| **`24,516` tok (`24.5K`)** | **GPU Vulkan Flash-Attn** | **`67.79 s`** | **`203.95 s`** | **`120.2 tok/s`** | **`2–3×` vs `~40–60 tok/s` CPU** |
 
 Full hardware test bench, KL tables, and per-stage breakdowns: **[`docs/measurements.md`](docs/measurements.md)**.
 
